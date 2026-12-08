@@ -1,0 +1,28 @@
+name: Compilar vista previa de Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar y compilar x64
+        shell: pwsh
+        run: |
+          cmake -S . -B build -A x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build --config Release
+      - name: Empaquetar y publicar vista previa
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "preview-$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT"
+          Compress-Archive -Path build/Release/LomaxTerrain.exe,build/Release/LomaxImport.exe,README.md -DestinationPath Lomax-Terrain-Windows-x64.zip
+          gh release create $tag Lomax-Terrain-Windows-x64.zip --target $env:GITHUB_SHA --prerelease --title "Visor de terreno para Windows x64 ($tag)" --notes "Prototipo de cámara del mapa medieval. Requiere el BIN de la pista 01 del disco europeo de PS1 SLES-00451. El juego aún no es jugable."
