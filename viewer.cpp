@@ -18,7 +18,20 @@ int fps=60,mode=0,res=1,aspect=0;
 lomax::Map terrain;
 double cx=0,cy=320;
 bool exclusive=false;
-BITMAPINFO bitmap{};
+// One indexed pixel instead of four bytes of color; GDI expands the palette.
+struct IndexedBitmap { BITMAPINFOHEADER header{}; RGBQUAD colors[256]{}; };
+IndexedBitmap indexed;
+bool held[4]{};
+bool moving(){return held[0]!=held[1] || held[2]!=held[3];}
+int arrow(WPARAM key) {
+    switch(key) {
+    case VK_LEFT: return 0;
+    case VK_RIGHT: return 1;
+    case VK_UP: return 2;
+    case VK_DOWN: return 3;
+    default: return -1;
+    }
+}
 
 void populate(HWND dialog,int id,std::initializer_list<const wchar_t*> choices,int selected) {
     for(auto item:choices) SendDlgItemMessageW(dialog,id,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(item));
@@ -52,12 +65,19 @@ void draw(HWND window,HDC dc) {
     RECT bars[]={{0,0,w,top},{0,top+dh,w,h},{0,top,left,top+dh},{left+dw,top,w,top+dh}};
     for(auto& bar:bars)FillRect(dc,&bar,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
     SetStretchBltMode(dc,COLORONCOLOR);
-    StretchDIBits(dc,left,top,dw,dh,int(cx),int(cy),viewWidth(),240,terrain.rgb.data(),&bitmap,DIB_RGB_COLORS,SRCCOPY);
+    StretchDIBits(dc,left,top,dw,dh,int(cx),int(cy),viewWidth(),240,terrain.indices.data(),reinterpret_cast<const BITMAPINFO*>(&indexed),DIB_RGB_COLORS,SRCCOPY);
 }
 LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==WM_PAINT){PAINTSTRUCT ps;auto dc=BeginPaint(w,&ps);draw(w,dc);EndPaint(w,&ps);return 0;}
     if(msg==WM_ERASEBKGND)return 1;
     if(msg==WM_KEYDOWN && wp==VK_ESCAPE){DestroyWindow(w);return 0;}
+    if(msg==WM_KEYDOWN || msg==WM_KEYUP){
+        int i=arrow(wp);
+        if(i>=0){held[i]=(msg==WM_KEYDOWN);return 0;}
+    }
+    if(msg==WM_KILLFOCUS || (msg==WM_ACTIVATEAPP && !wp)){
+        for(bool& key:held)key=false;
+    }
     if(msg==WM_DESTROY){PostQuitMessage(0);return 0;}
     return DefWindowProcW(w,msg,wp,lp);
 }
@@ -79,8 +99,13 @@ int launch(HINSTANCE app) {
         disc.read(reinterpret_cast<char*>(&world[i]),std::min<size_t>(2048,world.size()-i));
     }
     terrain=lomax::firstTerrain(world);
-    auto& info=bitmap.bmiHeader;info.biSize=sizeof(info);info.biWidth=terrain.width;
-    info.biHeight=-terrain.height;info.biPlanes=1;info.biBitCount=32;info.biCompression=BI_RGB;
+    auto& info=indexed.header;info.biSize=sizeof(info);info.biWidth=terrain.width;
+    info.biHeight=-terrain.height;info.biPlanes=1;info.biBitCount=8;info.biCompression=BI_RGB;
+    info.biClrUsed=256;
+    for(unsigned i=0;i<256;++i){
+        auto rgb=terrain.palette[i];
+        indexed.colors[i]={BYTE(rgb),BYTE(rgb>>8),BYTE(rgb>>16),0};
+    }
     WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=app;wc.lpszClassName=L"LomaxTerrain";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
     if(!RegisterClassW(&wc))throw std::runtime_error("Error al registrar la ventana.");
     if(mode==2) {
@@ -97,19 +122,37 @@ int launch(HINSTANCE app) {
     ShowWindow(win,SW_SHOW);
     using Clock=std::chrono::steady_clock;
     auto prev=Clock::now(), next=prev;
+    const auto interval=std::chrono::nanoseconds(1000000000/fps);
+    bool wasMoving=false;
     for(;;) {
         MSG m;
         while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)){if(m.message==WM_QUIT)return 0;TranslateMessage(&m);DispatchMessageW(&m);}
-        auto now=Clock::now();
-        if(now<next){MsgWaitForMultipleObjects(0,nullptr,FALSE,DWORD(std::ceil(std::chrono::duration<double,std::milli>(next-now).count())),QS_ALLINPUT);continue;}
-        double dt=std::min(0.1,std::chrono::duration<double>(now-prev).count());prev=now;
-        next+=std::chrono::nanoseconds(1000000000/fps);if(next<now)next=now;
-        if(GetForegroundWindow()==win){
-            auto down=[](int key){return int((GetAsyncKeyState(key)&0x8000)!=0);};
-            cx=std::clamp(cx+200*dt*(down(VK_RIGHT)-down(VK_LEFT)),0.,double(terrain.width-viewWidth()));
-            cy=std::clamp(cy+200*dt*(down(VK_DOWN)-down(VK_UP)),0.,double(terrain.height-240));
+        if(!moving() || IsIconic(win) || GetForegroundWindow()!=win){
+            wasMoving=false;
+            // Sleep until keyboard/paint/window messages instead of repainting an idle view.
+            WaitMessage();
+            continue;
         }
-        if(!IsIconic(win)){InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);}
+        auto now=Clock::now();
+        if(!wasMoving){
+            next=now;
+            prev=now-interval;
+            wasMoving=true;
+        }
+        if(now<next){
+            MsgWaitForMultipleObjects(0,nullptr,FALSE,DWORD(std::ceil(std::chrono::duration<double,std::milli>(next-now).count())),QS_ALLINPUT);
+            continue;
+        }
+        double dt=std::min(0.1,std::chrono::duration<double>(now-prev).count());
+        prev=now;
+        next=std::max(now,next+interval);
+        int oldX=int(cx),oldY=int(cy);
+        cx=std::clamp(cx+200*dt*(int(held[1])-int(held[0])),0.,double(terrain.width-viewWidth()));
+        cy=std::clamp(cy+200*dt*(int(held[3])-int(held[2])),0.,double(terrain.height-240));
+        if(int(cx)!=oldX || int(cy)!=oldY){
+            InvalidateRect(win,nullptr,FALSE);
+            UpdateWindow(win);
+        }
     }
 }
 }
