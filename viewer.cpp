@@ -16,6 +16,7 @@
 #include "disc.hpp"
 #include "front.hpp"
 #include "boot_art.hpp"
+#include "intro_movie.hpp"
 
 namespace {
 using namespace lomax_game;
@@ -31,15 +32,49 @@ Layers layers;
 bool resetClock=false,confirming=false,gameClosed=false;
 bool helpVisible=false,paused=false;
 bool key(int k){return (GetAsyncKeyState(k)&0x8000)!=0;}
-bool freeCamera=false,jumpQueued=false;
+int jumpQueued=0;
 double cx=0,cy=320;
 enum class Screen {Intro,Title,Options,Game};
 Screen screen=Screen::Title;
 bool showIntro=true,fullscreen=false,mute=false;
 int introTick=0,demoTick=0;
+IntroMovie introMovie;
+HWND gameWindow=nullptr;
+std::filesystem::path movieDir;
 constexpr int cardTicks=120,bootCards=2;
 std::vector<lomax::Map> cards;
 lomax::Art titleLogo,clouds;
+std::vector<std::string> discText;
+void loadText(const lomax::Bytes& bytes){
+    std::string data(bytes.begin()+1405,bytes.end());
+    size_t begin=0;
+    while(discText.size()<32){
+        size_t end=data.find("\r\n#",begin);
+        if(end==std::string::npos)throw std::runtime_error("Texto PAL incompleto.");
+        discText.push_back(data.substr(begin,end-begin));
+        auto next=data.find("\r\n",end+3);
+        if(next==std::string::npos)throw std::runtime_error("Texto PAL truncado.");
+        begin=next+2;
+    }
+}
+void caption(const std::string& text,float center,float y,const D2D1::Matrix3x2F& view){
+    static const std::string glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?+-'()/";
+    size_t pos=0;
+    while(pos<text.size()){
+        size_t end=text.find_first_of("\r\n",pos);
+        auto line=text.substr(pos,end-pos);float x=center-float(line.size())*4;
+        for(char c:line){
+            auto index=glyphs.find(c);
+            if(index<font.clips[0].size()){
+                layers.target->SetTransform(D2D1::Matrix3x2F::Translation(x+4,y)*view);
+                for(const auto& piece:font.clips[0][index])layers.sprite(piece,font);
+            }
+            x+=8;
+        }
+        if(end==std::string::npos)break;
+        pos=text.find_first_not_of("\r\n",end);y+=10;
+    }
+}
 WINDOWPLACEMENT previousWindow{sizeof(WINDOWPLACEMENT)};
 bool havePlacement=false,exclusive=false;
 void setDisplayMode(bool enable){
@@ -61,12 +96,12 @@ void toggleFullscreen(HWND w){
         if(mode==2 && (monitor.dwFlags&MONITORINFOF_PRIMARY)){
             setDisplayMode(true);GetMonitorInfoW(mon,&monitor);
         }
-        SetWindowLongPtrW(w,GWL_STYLE,WS_POPUP|WS_VISIBLE);
+        SetWindowLongPtrW(w,GWL_STYLE,WS_POPUP|WS_VISIBLE|WS_CLIPCHILDREN);
         auto r=monitor.rcMonitor;
         SetWindowPos(w,HWND_TOP,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_FRAMECHANGED);
     }else{
         setDisplayMode(false);GetMonitorInfoW(mon,&monitor);
-        SetWindowLongPtrW(w,GWL_STYLE,WS_OVERLAPPEDWINDOW|WS_VISIBLE);
+        SetWindowLongPtrW(w,GWL_STYLE,WS_OVERLAPPEDWINDOW|WS_VISIBLE|WS_CLIPCHILDREN);
         if(havePlacement)SetWindowPlacement(w,&previousWindow);
         else{
             auto r=monitor.rcWork;int w0=std::min<int>(widths[res],(r.right-r.left)*4/5);
@@ -79,15 +114,24 @@ void toggleFullscreen(HWND w){
 }
 void freshGame(){
     loadStage(0);spare=selected=charges[0]=charges[1]=0;armored=true;
-    clearInput();jumpQueued=freeCamera=helpVisible=paused=false;cx=0;cy=std::max(0.,hero.y-168);
+    clearInput();jumpQueued=0;helpVisible=paused=false;cx=0;cy=std::max(0.,hero.y-168);
+}
+void introPage(int page){
+    introMovie.stop();
+    bool playing=page<bootCards && introMovie.open(gameWindow,movieDir/(page?L"playstation.mp4":L"sony.mp4"));
+    audio.setIntroCue(playing?bootCards:page);
 }
 void advanceIntro(bool skip){
     int oldPage=introTick/cardTicks;
+    if(introMovie.control && !skip){
+        if(!introMovie.finished())return;
+        skip=true;
+    }
     if(skip)introTick=(introTick/cardTicks+1)*cardTicks;
     else ++introTick;
     if(introTick>=(int(cards.size())+bootCards)*cardTicks){
         screen=Screen::Title;demoTick=0;audio.setIntroCue(-1);audio.pause(mute);
-    }else if(oldPage!=introTick/cardTicks)audio.setIntroCue(introTick/cardTicks);
+    }else if(oldPage!=introTick/cardTicks)introPage(introTick/cardTicks);
 }
 void frontButton(bool start,bool select,bool action){
     if(screen==Screen::Intro){if(start||action)advanceIntro(true);return;}
@@ -120,6 +164,7 @@ void draw(HWND window,HDC dc) {
     int w=rect.right,h=rect.bottom;
     if(w<=0||h<=0)return;
     if(screen==Screen::Intro){
+        if(introMovie.control)return;
         FillRect(dc,&rect,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
         int page=introTick/cardTicks;
         if(page<bootCards){bootScreen(dc,w,h,page==0,introTick%cardTicks);return;}
@@ -169,12 +214,16 @@ void draw(HWND window,HDC dc) {
         auto* atlas=objectArt(obj);
         if(!atlas || obj.x<cx-160 || obj.x>cx+viewWidth()+160)continue;
         const auto& poses=atlas->clips[0];
-        rt->SetTransform(D2D1::Matrix3x2F::Translation(float(obj.x-cx),float(obj.y-lomax::lift(obj,sceneTick)-cy))*view);
+        rt->SetTransform(D2D1::Matrix3x2F::Scale((obj.type==49||obj.type==15) && obj.dx<0?-1.f:1.f,1.f)*D2D1::Matrix3x2F::Translation(float(obj.x-cx),float(obj.y-lomax::lift(obj,sceneTick)-cy))*view);
         if(obj.type==24){
-            for(int i=1;i<=obj.parameter;++i){
-                rt->SetTransform(D2D1::Matrix3x2F::Translation(float(obj.x-cx),float(obj.y+32*i-cy))*view);
+            int bottom=obj.y+32*obj.parameter;
+            // The first pose starts 32 px above its origin. The second is the tip.
+            for(int base=bottom;base-32>=obj.climbTop-31;base-=32){
+                rt->SetTransform(D2D1::Matrix3x2F::Translation(float(obj.x-cx),float(base-cy))*view);
                 for(const auto& part:poses[0])layers.sprite(part,*atlas);
             }
+            rt->SetTransform(D2D1::Matrix3x2F::Translation(float(obj.x-cx),float(bottom-cy))*view);
+            for(const auto& part:poses.at(1))layers.sprite(part,*atlas);
             continue;
         }
         unsigned tick=(obj.type==lomax::Freed||obj.type==lomax::Blast)?obj.timer:sceneTick+obj.x;
@@ -189,42 +238,54 @@ void draw(HWND window,HDC dc) {
         rt->SetTransform(D2D1::Matrix3x2F::Translation(float(shot.x-cx),float(shot.y-cy))*view);
         for(const auto& p:missile.clips[0][(sceneTick/2)%missile.clips[0].size()])layers.sprite(p,missile);
     }
-    bool special=rope>=0||rolling||spinTicks||ducking||(walking && hero.grounded);
-    const auto& actor=rope>=0?climbArt:rolling?rollArt:spinTicks?spinArt:(ducking?duckArt:((walking && hero.grounded)?walkArt:art));
+    bool hurt=recovery>49 && !armored;
+    bool special=deathTicks||hurt||rope>=0||rolling||spinTicks||ducking||(walking && hero.grounded);
+    const auto& actor=deathTicks?deathArt:hurt?hurtArt:rope>=0?climbArt:rolling?rollArt:spinTicks?spinArt:(ducking?duckArt:((walking && hero.grounded)?walkArt:art));
     const auto& clip=actor.clips[special?0:hero.pose];
     size_t frame=hero.pose==2?std::min<size_t>(hero.ticks/4,clip.size()-1):(hero.ticks/(hero.pose?4:6))%clip.size();
     rt->SetTransform(D2D1::Matrix3x2F::Scale(hero.left?-1.f:1.f,1.f)*D2D1::Matrix3x2F::Translation(float(hero.x-cx),float(hero.y-cy))*view);
+    if(rope>=0)frame=(int(hero.y)/4)%clip.size();
     if(spinTicks)frame=(24-spinTicks)/3%clip.size();
-    if(!recovery || recovery%8<5)for(const auto& part:clip[frame])layers.sprite(part,actor);
+    if(deathTicks)frame=(32-deathTicks)*clip.size()/32;
+    if(deathTicks || hurt || !recovery || recovery%8<5)for(const auto& part:clip[frame])
+        if(!part.helmetLayer || (armored && !shot.active))layers.sprite(part,actor);
     if(screen==Screen::Title){
         rt->SetTransform(D2D1::Matrix3x2F::Translation(float(viewWidth()/2),74.f)*view);
         for(const auto& part:titleLogo.clips[0][0])layers.sprite(part,titleLogo);
     }
+    if(screen==Screen::Title){
+        caption("START   "+discText.at(15),viewWidth()/2.f,170,view);
+        caption("SELECT   "+discText.at(14),viewWidth()/2.f,186,view);
+    }else if(screen==Screen::Options){
+        caption(discText.at(14),viewWidth()/2.f,94,view);
+        caption(mute?"AUDIO  OFF":"AUDIO  ON",viewWidth()/2.f,135,view);
+        caption("SELECT   VOLVER",viewWidth()/2.f,164,view);
+    }else if(screen==Screen::Game){
+        for(const auto& o:objects)if(o.type==30 && o.timer>=21 && std::abs(hero.x-o.x)<48 && o.parameter>=0 && o.parameter<14){
+            caption(discText[o.parameter],viewWidth()/2.f,30,view);break;
+        }
+    }
     rt->PopAxisAlignedClip();
     if(rt->EndDraw()==D2DERR_RECREATE_TARGET){layers.discard();return;}
     SetBkMode(dc,OPAQUE);SetBkColor(dc,RGB(0,0,0));SetTextColor(dc,RGB(255,255,255));
-    if(screen==Screen::Title || screen==Screen::Options){
-        RECT menu{left,top+dh*3/5,left+dw,top+dh};
-        const wchar_t* text=screen==Screen::Title?L"Options / Enter   Empezar juego\nCreate / Tab   Opciones":
-            (mute?L"OPCIONES\nAudio: desactivado  [Cruz / Espacio]\nCreate / Tab   Volver":L"OPCIONES\nAudio: activado  [Cruz / Espacio]\nCreate / Tab   Volver");
-        DrawTextW(dc,text,-1,&menu,DT_CENTER|DT_TOP|DT_NOPREFIX);return;
+    if(screen!=Screen::Game)return;
+    if(stage==10 && boss.won){
+        const wchar_t* msg=L"Mundo medieval completado | Enter / Options: titulo";
+        TextOutW(dc,left+4,top+2,msg,lstrlenW(msg));
     }
-    std::wstring status=L"Mapa "+std::to_wstring(stage+1)+L"   Casco "+(armored?(shot.active?L"en vuelo":L"equipado"):L"perdido")+L"   Reserva "+std::to_wstring(spare)+L"   "+abilityName()+L" "+std::to_wstring(charges[selected]);
-    if(stage==10)status=boss.won?L"Mundo medieval completado | Enter / Options: titulo":
-        L"Dirigible  "+std::to_wstring(boss.health)+L"/4";
-    TextOutW(dc,left+4,top+2,status.c_str(),int(status.size()));
     if(paused||helpVisible){
         RECT box{left+8,top+8,std::min(left+dw,left+570),std::min(top+dh,top+180)};
         FillRect(dc,&box,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
         InflateRect(&box,-6,-4);SetTextColor(dc,RGB(255,255,255));SetBkMode(dc,TRANSPARENT);
         std::wstring guide=helpVisible?
-            L"F1: cerrar ayuda\nMover: WASD o flechas | Cruceta. Arriba: trepar. Shift | R1: correr\nSaltar: K o Espacio | Cruz. Pulsar otra vez en el aire: giro.\nCasco: J | Circulo. Habilidad: L | Cuadrado. Reserva: I | Triangulo.\nElegir habilidad: Tab | Create. Pausa: Enter | Options.\nF11: pantalla completa. F2: camara libre. Esc: confirmar salida.":
+            L"F1: cerrar ayuda\nMover: WASD o flechas | Cruceta. Arriba: trepar. Shift | R1: correr\nSaltar: K o Espacio | Cruz. Pulsar otra vez en el aire: giro.\nCasco: J | Circulo. Habilidad: L | Cuadrado. Reserva: I | Triangulo.\nElegir habilidad: Tab | Create. Pausa: Enter | Options.\nF11: pantalla completa. Esc: confirmar salida.":
             L"PAUSA  |  Enter u Options para continuar";
         guide+=L"\n"+pad.status();
         DrawTextW(dc,guide.c_str(),-1,&box,DT_LEFT|DT_WORDBREAK|DT_NOPREFIX);
     }
 }
 LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+    if(msg==WM_SIZE)introMovie.resize(w);
     if(msg==WM_PAINT){
         PAINTSTRUCT ps;auto dc=BeginPaint(w,&ps);
         try{draw(w,dc);}catch(const std::exception& e){EndPaint(w,&ps);MessageBoxA(w,e.what(),"Error de video",MB_ICONERROR);DestroyWindow(w);return 0;}
@@ -247,9 +308,8 @@ LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             if(wp==VK_F1)helpVisible=!helpVisible;else paused=!paused;
             audio.pause(mute||helpVisible||paused);jumpQueued=false;clearInput();resetClock=true;
         }else if(!helpVisible && !paused){
-            if(wp==VK_F2){freeCamera=!freeCamera;clearInput();jumpQueued=false;}
-            if(!freeCamera){
-                if(wp==VK_SPACE || wp=='K')jumpQueued=true;
+            {
+                if(wp==VK_SPACE || wp=='K')jumpQueued=std::min(2,jumpQueued+1);
                 if(wp=='J')shotQueued=true;
                 if(wp=='L')useQueued=true;
                 if(wp==VK_TAB)selectQueued=true;
@@ -283,6 +343,7 @@ int launch(HINSTANCE app) {
         return world;
     };
     medieval=readWorld(13742,1310488);
+    loadText(readWorld(15797,8192));
     loadActors(readWorld(13183,1003820));
     auto colors=lomax::stageColors(medieval);
     trees=lomax::decodeLayer(medieval,11,&colors);
@@ -304,13 +365,15 @@ int launch(HINSTANCE app) {
     if(!RegisterClassW(&wc))throw std::runtime_error("Error al registrar la ventana.");
     fullscreen=mode!=0;
     if(mode==2)setDisplayMode(true);
-    DWORD style=mode==0?WS_OVERLAPPEDWINDOW:WS_POPUP;
+    DWORD style=WS_CLIPCHILDREN|(mode==0?WS_OVERLAPPEDWINDOW:WS_POPUP);
     RECT r{0,0,widths[res],heights[res]};
     if(mode==0)AdjustWindowRect(&r,style,FALSE);
     else {r.right=GetSystemMetrics(SM_CXSCREEN);r.bottom=GetSystemMetrics(SM_CYSCREEN);}
     HWND win=CreateWindowW(wc.lpszClassName,L"Lomax - terreno medieval | F1: controles",style,mode?0:CW_USEDEFAULT,mode?0:CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,app,nullptr);
     if(!win)throw std::runtime_error("Error al crear la ventana.");
+    gameWindow=win;movieDir=std::filesystem::path(folder)/L"intro";
     ShowWindow(win,SW_SHOW);SetForegroundWindow(win);SetFocus(win);
+    if(showIntro)introPage(0);
     using Clock=std::chrono::steady_clock;
     auto prev=Clock::now(), next=prev;
     double accumulator=0;
@@ -341,25 +404,24 @@ int launch(HINSTANCE app) {
             }
             if(boss.won && pad.pause){freshGame();screen=Screen::Title;continue;}
             if(pad.pause){paused=!paused;audio.pause(mute||paused||helpVisible);jumpQueued=false;clearInput();}
-            if(!helpVisible && !paused && !freeCamera){
-                jumpQueued|=pad.press;shotQueued|=pad.shoot;useQueued|=pad.action;
+            if(!helpVisible && !paused){
+                jumpQueued=std::min(2,jumpQueued+pad.crossPresses);shotQueued|=pad.shoot;useQueued|=pad.action;
                 reserveQueued|=pad.reserve;selectQueued|=pad.select;
             }
             int move=std::clamp(int(key(VK_RIGHT)||key('D'))-int(key(VK_LEFT)||key('A'))+pad.axis(),-1,1);
             int vertical=std::clamp(int(key(VK_DOWN)||key('S'))-int(key(VK_UP)||key('W'))+pad.axis(true),-1,1);
             bool held=key(VK_SPACE)||key('K')||pad.button(SDL_CONTROLLER_BUTTON_A);
             if(helpVisible||paused){accumulator=0;InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);continue;}
-            if(!freeCamera){
+            {
                 accumulator+=dt;
                 while(accumulator>=1./50){
                     simulate(move,vertical,jumpQueued,held,key(VK_SHIFT)||pad.button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),key('L')||pad.button(SDL_CONTROLLER_BUTTON_X));
-                    jumpQueued=false;accumulator-=1./50;
+                    jumpQueued=std::max(0,jumpQueued-1);accumulator-=1./50;
                 }
                 cx=std::clamp(hero.x-viewWidth()/2,0.,double(std::max(0,terrain.width-viewWidth())));
-                cy=std::clamp(hero.y-168,0.,double(std::max(0,terrain.height-240)));
-            }else{
-                cx=std::clamp(cx+200*dt*move,0.,double(std::max(0,terrain.width-viewWidth())));
-                cy=std::clamp(cy+200*dt*vertical,0.,double(std::max(0,terrain.height-240)));
+                double targetY=std::clamp(hero.y-168,0.,double(std::max(0,terrain.height-240)));
+                cy+=std::clamp(targetY-cy,-180*dt,180*dt);
+
             }
         }else {pad.pump();accumulator=0;jumpQueued=false;clearInput();}
         if(!IsIconic(win)){InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);}
@@ -372,8 +434,10 @@ void discardScene(){layers.discard();}
 }
 int WINAPI WinMain(HINSTANCE app,HINSTANCE,LPSTR,int) {
     SetProcessDPIAware();
+    HRESULT apartment=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     int result=1;
     try{result=launch(app);}catch(const std::exception& e){MessageBoxA(nullptr,e.what(),"Lomax",MB_ICONERROR);}
 
+    introMovie.stop();if(SUCCEEDED(apartment))CoUninitialize();
     setDisplayMode(false);return result;
 }

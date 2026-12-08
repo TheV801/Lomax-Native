@@ -19,19 +19,29 @@ inline const wchar_t* abilityName(){return selected?L"Flotar":L"Puente";}
 inline lomax::Bytes medieval;
 inline unsigned stage=0,sceneTick=0;
 inline lomax::AirshipFight boss;
+inline lomax::Art wizardLand,wizardTalk,sharkBite,font,hurtArt,deathArt;
+inline unsigned deathTicks=0;
 inline int support=-1;inline bool waterJump=false;
 inline std::vector<lomax::Spawn> objects,authoredObjects;
 inline void loadStage(unsigned number){
     auto next=lomax::decodeLayer(medieval,number);
     lomax::buildRock(next);
     auto entries=lomax::placements(medieval,number);
+    for(auto& o:entries){
+        if(o.type==24){
+            double lip=lomax::landing(next,o.x,o.y-80,o.y);
+            o.climbTop=std::isfinite(lip)?int(lip):o.y;
+        }
+    }
     auto start=std::find_if(entries.begin(),entries.end(),[](auto& obj){return obj.type==16;});
     if(start==entries.end())throw std::runtime_error("Punto inicial ausente.");
     lomax::Hero player;player.spawnX=start->x;player.spawnY=start->y;player.reset(next);
     hero=player;terrain=std::move(next);objects=std::move(entries);stage=number;sceneTick=0;spinTicks=0;
-    authoredObjects=objects;boss={};support=-1;waterJump=false;discardScene();shot={};hover=recovery=0;walking=ducking=rolling=false;rope=-1;grabDelay=0;clearInput();
+    authoredObjects=objects;deathTicks=0;boss={};support=-1;waterJump=false;discardScene();shot={};hover=recovery=0;walking=ducking=rolling=false;rope=-1;grabDelay=0;clearInput();
 }
 inline const lomax::Art* objectArt(const lomax::Spawn& o){
+    if(o.type==30)return o.timer && o.timer<21?&wizardLand:o.timer>=21?&wizardTalk:nullptr;
+    if(o.type==50 && std::abs(o.x-hero.x)<40)return &sharkBite;
     if(o.type==49)return o.timer?&thiefGrab:&thiefWalk;
     if(o.type==3)return lomax::lift(o,sceneTick)>0?&jumpingEnemy:&hench;
     if(o.type==35||o.type==33)return &gate;
@@ -39,22 +49,44 @@ inline const lomax::Art* objectArt(const lomax::Spawn& o){
     return it==visuals.end()?nullptr:&it->second;
 }
 inline void damage(double from){
-    if(recovery)return;
+    if(recovery || deathTicks)return;
     playEffect(5);
     hero.springRise=false;
     if(armored && !shot.active){
         armored=false;hero.vx=hero.x<from?-3:3;hero.vy=-3;hero.grounded=false;hero.boost=0;
-    }else{hero.reset(terrain);armored=true;shot={};}
+    }else{deathTicks=32;hero.vx=hero.vy=0;shot={};}
+    support=-1;
     rope=-1;grabDelay=12;hover=spinTicks=0;recovery=65;
 }
 inline void simulate(int move,int vertical,bool jump,bool held,bool running,bool abilityHeld=false){
     using namespace lomax;
+    if(deathTicks){
+        clearInput();
+        if(--deathTicks==0){hero.reset(terrain);armored=true;recovery=65;support=rope=-1;}
+        return;
+    }
     if(boss.won){
         for(auto& o:objects)if(o.type==Blast && ++o.timer>=24)o.type=Removed;
         ++sceneTick;return;
     }
     ++sceneTick;
-    for(auto& o:objects)moveActor(o,sceneTick);
+    for(auto& o:objects){
+        moveActor(o,sceneTick);
+        if(o.type==30){
+            if(!o.timer && std::abs(hero.x-o.x)<124)o.timer=1;
+            if(o.timer){
+                double floor=landing(terrain,o.x,o.y,terrain.height);
+                if(std::isfinite(floor)){
+                    o.y=std::min(int(floor),o.y+3);
+                    if(o.y==floor && o.timer<22)++o.timer;
+                }
+            }
+        }
+        if(o.type==49 || o.type==15){
+            double floor=landing(terrain,o.x,o.homeY-4,o.homeY+4);
+            if(std::isfinite(floor))o.y=int(floor);
+        }
+    }
     bool boostPad=false;
     if(support>=0 && size_t(support)<objects.size()){
         const auto& ride=objects[support];boostPad=jump && (ride.type==45 || ride.type==28 || ride.type==51 || ride.type==52);hero.x+=ride.dx;hero.y+=ride.dy;
@@ -85,7 +117,7 @@ inline void simulate(int move,int vertical,bool jump,bool held,bool running,bool
     if(rope<0 && !grabDelay && vertical<0){
         for(size_t i=0;i<objects.size();++i){
             const auto& o=objects[i];
-            if((o.type==24||o.type==18) && std::abs(hero.x-o.x)<17 && hero.y>=o.y && hero.y-32<=o.y+(o.type==18?144:32*o.parameter)){
+            if((o.type==24||o.type==18) && std::abs(hero.x-o.x)<17 && hero.y>=(o.type==24?o.climbTop:o.y) && hero.y-32<=o.y+(o.type==18?144:32*o.parameter)){
                 rope=int(i);hero.x=o.x;hero.boost=hero.vx=hero.vy=0;hero.grounded=false;break;
             }
         }
@@ -99,10 +131,10 @@ inline void simulate(int move,int vertical,bool jump,bool held,bool running,bool
     const bool fallingOut=hero.y>terrain.height+57;
     if(rope>=0){
         const auto& o=objects[size_t(rope)];
-        hero.y=std::clamp(hero.y+vertical*2.5,double(o.y),double(o.y+(o.type==18?144:32*o.parameter)+20));
+        hero.y=std::clamp(hero.y+vertical*2.5,double(o.type==24?o.climbTop:o.y),double(o.y+(o.type==18?144:32*o.parameter)+20));
         ++hero.ticks;hero.pose=2;
-        if(vertical<0 && hero.y<=o.y){
-            double lip=landing(terrain,hero.x,o.y-80,o.y);
+        if(vertical<0 && hero.y<=(o.type==24?o.climbTop:o.y)){
+            double lip=landing(terrain,hero.x,hero.y-2,hero.y+2);
             if(std::isfinite(lip)){hero.y=lip;hero.grounded=true;rope=-1;grabDelay=16;}
         }
     }else hero.step(terrain,ducking?0:move,jump,held,running);
@@ -198,7 +230,7 @@ inline void simulate(int move,int vertical,bool jump,bool held,bool running,bool
         }else if(platform(o.type) && hero.vy>=0){
             double top=y+a->bounds.top;
             if(hero.x>=o.x+a->bounds.left && hero.x<=o.x+a->bounds.right && previousY<=top+1 && hero.y>=top){
-                hero.y=top;hero.grounded=true;hero.vy=0;support=int(&o-objects.data());
+                hero.y=top;hero.grounded=true;hero.vy=0;hero.boost=0;hero.pose=std::abs(hero.vx)>.2?1:0;support=int(&o-objects.data());
                 if((o.type==26||o.type==27||o.type==45) && !o.timer)o.timer=sceneTick;
 
 
@@ -228,10 +260,17 @@ inline void loadActors(const lomax::Bytes& common){
     auto sourceArt=[&](unsigned id,const char* seq){return lomax::stageActor(common,id,seq,commonColors);};
     missile=sourceArt(1,"SNIE");duckArt=sourceArt(0,"KCUD");walkArt=sourceArt(0,"KLAW");
     rollArt=sourceArt(0,"54UR");climbArt=sourceArt(0,"MILC");
+    hurtArt=sourceArt(0,"HCUO");deathArt=sourceArt(0,"ONHO");
+    font=sourceArt(22,"TESC");
     visuals[lomax::Freed]=sourceArt(4,"POLP");visuals[lomax::Pot]=sourceArt(3,"YALC");
     visuals[lomax::Pickup]=sourceArt(2,"MLEH");visuals[lomax::Bridge]=sourceArt(0,"2IUB");
     for(auto entry:std::map<unsigned,std::string>{{11,"1TOR"},{12,"TOOB"},{13,"FRUS"},{14,"FRUS"},{15,"KLAW"},{18,"ELOP"},{22,"LLAB"},{25,"EERT"},{32,"1VAW"},{36," NOT"},{41,"SNIE"},{42,"SNIE"},{43,"GNAH"},{45," XOB"},{46,"SNIE"},{51,"YATS"},{52,"YATS"},{53,"EERT"},{54,"EERT"},{59,"SSOB"},{60,"MOOB"},{61,"SNIE"},{64,"LLAB"},{66,"HCUO"},{24,"EPOR"},{17," DAP"},{34,"SNIE"},{49,"YATS"},{44,"HSIF"},{30,"YATS"},{29," SIV"},{37,"HCUO"},{38,"HCUO"},{39,"HCUO"},{56,"HCUO"},{57,"HCUO"},{58,"HCUO"},{23,"NIAM"},{47,"NIAM"},{48,"NIAM"},{26,"EERT"},{27,"EERT"},{28,"EERT"}})
         visuals[entry.first]=lomax::stageActor(medieval,entry.first,entry.second,colors);
+    wizardLand=lomax::stageActor(medieval,30,"DNAL",colors);
+    wizardTalk=lomax::stageActor(medieval,30,"KLAT",colors);
+    visuals[50]=lomax::stageActor(medieval,50,"MIWS",colors);
+    sharkBite=lomax::stageActor(medieval,50,"ETIB",colors);
+    visuals[63]=lomax::stageActor(medieval,63," YLF",colors);
     thiefWalk=lomax::stageActor(medieval,49,"KLAW",colors);
     thiefGrab=lomax::stageActor(medieval,49,"BARG",colors);
     visuals[lomax::BalloonBomb]=lomax::stageActor(medieval,22,"BMOB",colors);

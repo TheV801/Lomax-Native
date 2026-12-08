@@ -45,17 +45,16 @@ HBRUSH panelBrush(){static HBRUSH brush=CreateSolidBrush(RGB(215,234,249));retur
 void paintHeader(HWND d){
     PAINTSTRUCT ps{};auto dc=BeginPaint(d,&ps);
     RECT r{};GetClientRect(d,&r);FillRect(dc,&r,panelBrush());
-    RECT band{0,0,294,38};MapDialogRect(d,&band);band.right=r.right;
-    for(int y=0;y<band.bottom;++y){
-        int k=100*y/std::max<LONG>(1,band.bottom);
-        RECT row{0,y,r.right,y+1};
-        SetDCBrushColor(dc,RGB(25+k/5,45+k/3,99+k/2));FillRect(dc,&row,(HBRUSH)GetStockObject(DC_BRUSH));
+    RECT band{0,0,294,96};MapDialogRect(d,&band);
+    static HBITMAP banner=LoadBitmapW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(201));
+    if(banner){
+        HDC src=CreateCompatibleDC(dc);auto old=SelectObject(src,banner);
+        BITMAP bitmap{};GetObjectW(banner,sizeof(bitmap),&bitmap);
+        SetStretchBltMode(dc,HALFTONE);SetBrushOrgEx(dc,0,0,nullptr);
+        StretchBlt(dc,0,0,r.right,band.bottom,src,0,0,bitmap.bmWidth,bitmap.bmHeight,SRCCOPY);
+        SelectObject(src,old);DeleteDC(src);
     }
-    RECT trim{0,band.bottom-3,r.right,band.bottom};SetDCBrushColor(dc,RGB(245,182,54));FillRect(dc,&trim,(HBRUSH)GetStockObject(DC_BRUSH));
-    HFONT title=CreateFontW(-band.bottom*2/3,0,0,0,FW_BOLD,TRUE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Georgia");
-    auto old=SelectObject(dc,title);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,209,90));
-    DrawTextW(dc,L"The Adventures of Lomax",-1,&band,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
-    SelectObject(dc,old);DeleteObject(title);EndPaint(d,&ps);
+    EndPaint(d,&ps);
 }
 INT_PTR CALLBACK settings(HWND d,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){

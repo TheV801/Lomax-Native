@@ -27,4 +27,4 @@ jobs:
         run: |
           $tag = "preview-$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT"
           Compress-Archive -Path build/Release/LomaxTerrain.exe,build/Release/LomaxImport.exe,build/Release/LomaxReplay.exe,tests/medieval.inputs,build/SDL-LICENSE.txt,README.md -DestinationPath Lomax-Movimiento-Windows-x64.zip
-          gh release create $tag Lomax-Movimiento-Windows-x64.zip --target $env:GITHUB_SHA --prerelease --title "Lomax medieval para Windows x64 ($tag)" --notes "Launcher con preferencias guardadas y retorno al cerrar el juego. Entrada de varios mandos y presentación de Sony y PlayStation, saltable pantalla por pantalla. Requiere la carpeta PAL con CUE y 25 BIN."
+          gh release create $tag Lomax-Movimiento-Windows-x64.zip --target $env:GITHUB_SHA --prerelease --title "Lomax medieval para Windows x64 ($tag)" --notes "Launcher ilustrado, escalada continua por cuerda, soporte en plataformas móviles, giro aéreo, casco visible y consejos de Lorock desde el disco. Vídeos de arranque locales opcionales. Requiere la carpeta PAL con CUE y 25 BIN."

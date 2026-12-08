@@ -22,7 +22,7 @@ struct Gamepad {
         unsigned held=0;
     };
     std::vector<Controller> controllers;
-    unsigned edges=0;
+    unsigned edges=0;int crossPresses=0;
     void connect(){
         for(int i=0;i<SDL_NumJoysticks();++i){
             auto id=SDL_JoystickGetDeviceInstanceID(i);
@@ -35,7 +35,7 @@ struct Gamepad {
         }
     }
     void pump(){
-        press=action=select=pause=shoot=reserve=false;
+        crossPresses=0;press=action=select=pause=shoot=reserve=false;
         if(!ready)return;
         edges=0;
         SDL_Event e;
@@ -51,6 +51,7 @@ struct Gamepad {
             }
             if(e.type==SDL_CONTROLLERBUTTONDOWN && e.cbutton.button<32){
                 for(auto& c:controllers)if(c.id==e.cbutton.which){
+                    if(e.cbutton.button==SDL_CONTROLLER_BUTTON_A)++crossPresses;
                     device=c.handle;edges|=1u<<e.cbutton.button;break;
                 }
             }
@@ -66,6 +67,7 @@ struct Gamepad {
             c.held=held;
         }
         press=edges&(1u<<SDL_CONTROLLER_BUTTON_A);
+        if(press && !crossPresses)crossPresses=1;
         action=edges&(1u<<SDL_CONTROLLER_BUTTON_X);
         select=edges&(1u<<SDL_CONTROLLER_BUTTON_BACK);
         pause=edges&(1u<<SDL_CONTROLLER_BUTTON_START);

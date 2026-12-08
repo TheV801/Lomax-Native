@@ -31,6 +31,7 @@ int replay(const std::filesystem::path& folder,const std::filesystem::path& path
         if(level!=int(stage)+1 || ticks<=0 || ticks>50)throw std::runtime_error("Ruta desincronizada.");
         for(int i=0;i<ticks;++i){
             if(int(stage)+1!=level)throw std::runtime_error("Transicion antes de tiempo.");
+            while(deathTicks){simulate(0,0,false,false,false);++steps;}
             shotQueued=sceneTick%24==0;reserveQueued=sceneTick%17==0;useQueued=use && !i;
             simulate(dir,vertical,jump && !i,jump!=0,true,use!=0);
             ++steps;

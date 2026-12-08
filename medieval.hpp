@@ -15,6 +15,13 @@ inline void moveActor(Spawn& a,unsigned tick){
     case 26:case 27:
         if(a.timer){unsigned age=tick-a.timer;if(age<120)y+=int(std::min(220.,age*age*.05));else a.timer=0;}break;
     case 28:case 11:y+=int(7*std::sin(phase));break;
+    case Hench:{
+        // A jump has its own animation in MEDIEVAL.WLD. Keep the landing at the authored spot.
+        double air=lift(a,tick);
+        x+=int(air*.25)*(a.homeX&1?1:-1);break;
+    }
+    case 50:x+=int(55*std::sin(phase));break;
+    case 63:x+=int(19*std::sin(phase));y+=int(8*std::cos(phase));break;
     case 29:case 44:y-=int(20*(1+std::sin(phase)));break;
     case 49:x+=int((a.timer?52:28)*std::sin(a.timer?2*phase:phase));break;
     case 15:x+=int(28*std::sin(phase));break;

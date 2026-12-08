@@ -2,9 +2,13 @@
 
 Vista previa jugable para Windows 10 y 11 x64 de la edición europea de PlayStation. Los once mapas medievales usan el terreno, los objetos y las animaciones de MEDIEVAL.WLD en el disco del jugador.
 
+El launcher utiliza el paisaje, el logotipo y el retrato suministrados para el proyecto. Los sprites de las partidas, la tipografía del título y los consejos de Lorock se leen del disco europeo del jugador.
+
 ## Mundo medieval
 
 Las plataformas, balsas y columpios transportan al personaje. Las ramas ceden, las cajas ascienden al pisarlas y los brotes impulsan el salto. Con Arriba puedes sujetarte a cuerdas y postes. Al acercarte a un borde en el aire, pulsa hacia él y Arriba para subir. Los generadores vuelven a activar objetos enlazados por los datos del mapa. El ladrón puede llevarse el casco y soltarlo cuando lo rescatas. Los peces lanzan burbujas, los globos sueltan bombas y los barriles explotan cuando los golpeas. El casco absorbe un impacto y los puntos de control fijan la reaparición.
+
+Las cuerdas conectan con el borde superior del terreno, con avance continuo al trepar. Lorock aterriza al acercarte y muestra el consejo de su ubicación en español. La segunda pulsación de Cruz durante el salto activa el giro. El casco equipado absorbe el golpe y se desprende. Sin protección, Lomax reproduce su animación antes de volver al punto de reaparición.
 
 En el undécimo mapa, atrae los misiles del dirigible hacia la roca alta. Cuando empiece a embestir, colócate de forma que choque con la roca. Tras la victoria, Enter u Options devuelve al título. Se reconstruyeron las trayectorias, los tiempos de ataque y el número de impactos del combate. Su equivalencia exacta con la PS1 está pendiente. También quedan pendientes comportamientos secundarios como la asignación completa de habilidades de las vasijas y la música por zona. Los otros mundos siguen en desarrollo.
 
@@ -22,6 +26,8 @@ Al pulsar Jugar, el launcher guarda los FPS, el modo de pantalla, la resolución
 
 Con la introducción activada, Cruz u Options (Espacio o Enter en teclado) avanza exactamente una pantalla por pulsación. Primero aparece una recreación gráfica de Sony Computer Entertainment y luego el modelo de PlayStation leído del área de sistema de tu disco. Ambas usan acordes de nueva composición. Les siguen el aviso PAL y las pantallas del juego. Al omitir la presentación se entra directamente al título. El logotipo procede de TITLEXXX.WLD. El fondo ejecuta una demostración del primer mapa. Enter u Options inicia una partida nueva. Tab o Create abre las opciones de audio y Cruz o Espacio alterna el sonido. Durante una partida, Options pausa y Create selecciona la habilidad.
 
+Puedes sustituir cada una de las dos pantallas de arranque por un vídeo local. Crea la subcarpeta `intro` dentro de la carpeta del CUE. Coloca el primer clip en `intro/sony.mp4` y el segundo en `intro/playstation.mp4`. Cruz u Options avanza al clip siguiente. El programa utiliza los decodificadores DirectShow de Windows y vuelve a la presentación integrada si falta el clip o falla su apertura.
+
 F11 alterna ventana y pantalla completa desde el título, la presentación o el juego. En pantalla completa se ocupa el monitor conservando la proporción elegida. Si el modo exclusivo solicitado está disponible, se usa la resolución seleccionada. En caso contrario se usa una ventana sin bordes con la resolución del escritorio.
 
 ## Controles
@@ -36,7 +42,7 @@ F11 alterna ventana y pantalla completa desde el título, la presentación o el 
 | Equipar un casco de reserva | Triángulo | Triángulo | I |
 | Seleccionar habilidad disponible | Select | Create | Tab |
 | Pausar o continuar | Start | Options | Enter |
-| Ayuda / cámara de inspección / confirmar salida | | | F1 / F2 / Esc |
+| Ayuda / confirmar salida | | | F1 / Esc |
 
 El teclado permite mover con la izquierda y saltar, lanzar y usar la habilidad con la mano derecha. El lanzador muestra la entrada del mando conectado. La verificación física de DualSense por USB y Bluetooth sigue pendiente. L1, L2 y R2 quedan sin asignar en el juego normal.
 

@@ -7,7 +7,7 @@
 
 namespace lomax {
 inline unsigned le16(const unsigned char* p){return p[0]+256u*p[1];}
-struct Piece {int x,y,w,h; Bytes pixels;std::array<std::uint32_t,256> colors{};};
+struct Piece {int x,y,w,h; Bytes pixels;std::array<std::uint32_t,256> colors{};bool helmetLayer=false;};
 using Pose=std::vector<Piece>;
 struct Bounds {
     int left=-9,top=-41,right=9,bottom=-1;

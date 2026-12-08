@@ -5,7 +5,7 @@ namespace lomax {
 struct Spawn{unsigned type;int x,y;int parameter=0;unsigned timer=0;
     int homeX=x,homeY=y;
     std::array<int,5> args{};
-    int dx=0,dy=0;};
+    int dx=0,dy=0;int climbTop=y;};
 inline std::vector<Spawn> placements(const Bytes& world,unsigned layer){
     for(size_t i=0;i+8<=world.size();){
         unsigned n=be32(&world[i+4]),tag=be32(&world[i]);i+=8;
@@ -84,6 +84,7 @@ inline Art stageActor(const Bytes& world,unsigned actor,const std::string& seque
                                 auto c=le16(&colors[off]);
                                 p.colors[k]=rgb555(c);
                             }
+                            p.helmetLayer=(script[r+6]&1)!=0;
                             orient(p,script[r+6]);
                             pose.push_back(std::move(p));
                         }
@@ -92,6 +93,7 @@ inline Art stageActor(const Bytes& world,unsigned actor,const std::string& seque
                     if(script[r+6]&128){out.clips[0].push_back(std::move(pose));pose={};}
                 }
                 if(out.clips[0].empty())throw std::runtime_error("Secuencia sin imagenes.");
+                for(auto& frame:out.clips[0])std::reverse(frame.begin(),frame.end());
                 return out;
             }
             pos+=len;
