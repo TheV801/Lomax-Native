@@ -1,18 +1,30 @@
 # Lomax Native · demo de movimiento en el mapa medieval
 
-Prototipo nativo para Windows x64. Lomax corre y salta sobre el terreno del primer mapa de MEDIEVAL.WLD. La edición europea de PS1 del jugador proporciona el terreno y los sprites. Aún quedan pendientes los enemigos, ataques, fondos, audio, paredes, techos y progresión. La velocidad de carrera, la gravedad, la cadencia de animación y los perfiles de pendiente son provisionales.
+Prototipo nativo de movimiento para Windows x64. Lee los sprites y el terreno de la copia europea del jugador. Incluye carrera progresiva, salto de altura variable, aterrizaje, paredes y techos derivados del terreno, y dos capas de fondo del archivo medieval. Faltan ataques, enemigos, audio y progresión.
 
 ## Controles
 
-| Tecla | Acción |
-| --- | --- |
-| Flechas izquierda y derecha | Correr |
-| Espacio | Saltar desde el suelo |
-| R | Volver al punto de prueba |
-| F2 | Alternar entre el control de Lomax y la cámara libre con las flechas |
-| Esc | Salir |
+| Acción | Teclado | DualSense |
+| --- | --- | --- |
+| Correr | ← / → o A / D | Cruceta o stick izquierdo |
+| Saltar (mantener para ganar altura) | Espacio, W o ↑ | Cruz |
+| Alternar cámara libre | F2 | Create |
+| Mover la cámara libre | Flechas o WASD | Cruceta o stick izquierdo |
+| Reiniciar posición | R | Triángulo |
+| Abrir o cerrar la ayuda y pausar | F1 | Options |
+| Salir | Esc | Usar Esc |
 
-La cámara sigue al personaje. Al caer fuera del mapa, Lomax vuelve al punto de prueba. La física avanza en pasos de 1/120 s independientemente del objetivo de presentación. Se probó carrera y salto con una secuencia idéntica de entradas a las siete frecuencias seleccionables. Falta comparar la trayectoria con una captura de PS1.
+El lanzador muestra el nombre del mando y las entradas que recibe. La ayuda dentro del juego también muestra su estado. La lectura del mando usa SDL 2.32.10, incluida en el ejecutable. La prueba automatizada de física se ejecuta en Windows. La prueba con un DualSense físico por USB y Bluetooth sigue pendiente.
+
+## Comparación con el ejecutable PAL
+
+Se contrastó el código con las rutinas del disco SLES-00451, no con una grabación cuadro a cuadro. La tabla en 0x80064EFC define velocidades objetivo y aceleraciones. El port usa un objetivo de 4 píxeles por paso en carrera por suelo plano y 3 en el aire, con aceleración inicial de 1/8. El salto normal parte de −4 píxeles por paso (0x80015038). La gravedad ordinaria suma 3/8 hasta el límite de caída de 6 (0x800156F4). Mantener salto prolonga el impulso. Se adoptó una simulación de 50 pasos por segundo, independiente de la frecuencia de dibujo. La prueba desde el punto inicial, sin desplazamiento lateral, arroja alturas de 19,375 y 76,125 píxeles en el port para una pulsación breve y una mantenida. La equivalencia temporal con hardware PAL queda pendiente.
+
+La consulta del terreno en 0x80019AC0 usa los bits de forma y orientación de cada celda de 16 píxeles y redondea a posiciones enteras. Para las caras laterales e inferiores del prototipo se sigue el espesor visible bajo cada superficie marcada. Esta parte es una aproximación y puede diferir en plataformas atravesables. La cámara sigue a Lomax y las caídas fuera del mapa reinician la posición.
+
+## Fondos y color
+
+La demo recupera una capa de torres y una de árboles de MEDIEVAL.WLD y las compone con el terreno. Cada tesela selecciona su propia paleta y orientación. El índice transparente deja ver la capa inferior incluso junto a píxeles negros opacos. Las velocidades de paralaje, la colocación de las capas y el color del cielo son provisionales. No se ha comprobado toda la composición contra una captura PAL.
 
 ## Abrir la demo
 

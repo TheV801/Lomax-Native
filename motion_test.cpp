@@ -1,28 +1,46 @@
 #include "motion.hpp"
 #include <iostream>
-
-int main() {
-    // A flat ledge, a gap and a lower ledge. No retail data in the fixture.
-    lomax::Map map{320,160,{},lomax::Bytes(20*10,0)};
-    for(int x=0;x<20;++x){
-        if(x<6)map.surfaces[4*20+x]=0xc0;
-        if(x>=8)map.surfaces[5*20+x]=0xc8;
+#include <stdexcept>
+using namespace lomax;
+void check(bool valid,const char* name){if(!valid)throw std::runtime_error(name);}
+int main(){
+    Map map{640,256,{},Bytes(40*16),{}};
+    for(int i=0;i<40;++i)map.surfaces[11*40+i]=0xc0;
+    for(int x=0;x<16;++x){
+        check(profile(0xd8,x)==15-x/2 && profile(0xe8,x)==7-x/2,"uphill");
+        check(profile(0xe0,x)==x/2 && profile(0xd0,x)==8+x/2,"downhill");
+        check(profile(0xf0,x)==x && profile(0xf8,x)==15-x,"45 degrees");
     }
-    for(int rate:{20,30,60,90,120,144,240}){
-        lomax::Hero hero;hero.reset(map);
-        if(hero.y!=80)return 1;
-        int ticks=0,credit=0,landingTick=-1;
-        for(int frame=0;frame<rate*2;++frame){
-            credit+=120;
-            while(credit>=rate){
-                hero.step(map,ticks<120?1:0,ticks==0);
-                if(hero.grounded && landingTick==-1)landingTick=ticks;
-                credit-=rate;++ticks;
+    for(bool held:{false,true}){
+        double expectedX=-1,expectedPeak=-1;int expectedLanding=-1;
+        for(int fps:{20,30,60,90,120,144,240}){
+            Hero h;h.reset(map);
+            double peak=h.y;int landed=-1,credit=0,tick=0;
+            for(int frame=0;frame<fps*2;++frame){
+                credit+=50;
+                while(credit>=fps){
+                    h.step(map,1,tick==24,held && tick>=24);
+                    if(tick==0)check(h.vx==.125,"run acceleration");
+                    if(tick>24 && h.grounded && landed<0)landed=tick;
+                    peak=std::min(peak,h.y);++tick;credit-=fps;
+                }
             }
-        }
-        if(ticks!=240 || landingTick!=98 || !hero.grounded || hero.y!=96 || std::abs(hero.x-232)>1e-8){
-            std::cerr<<"Unexpected trajectory: "<<rate<<" fps, landing tick "<<landingTick<<"\n";
-            return 1;
+            if(expectedX<0){expectedX=h.x;expectedPeak=peak;expectedLanding=landed;}
+            check(h.x==expectedX && peak==expectedPeak && landed==expectedLanding && landed>24,"frame rate dependence");
+            check(held?peak<145:peak>165,"variable height jump");
         }
     }
+    map.rgb.assign(map.width*map.height,0xff000000u);
+    // A marked floating ledge, 16 pixels thick, with a solid vertical side.
+    for(int x=96;x<144;++x){
+        map.surfaces[8*40+x/16]=0xc0;
+        for(int y=144;y<160;++y)map.rgb[y*map.width+x]=0;
+    }
+    buildRock(map);
+    Hero h;h.reset(map);h.x=112;h.y=192;h.step(map,0,true,true);
+    for(int i=0;i<12;++i){h.step(map,0,false,true);check(h.y>=191,"ceiling penetration");}
+    h.x=85;h.y=161;h.vx=4;h.grounded=false;h.vy=0;
+    for(int i=0;i<3;++i)h.step(map,1,false);
+    check(h.x+6<96,"wall penetration");
+    std::cout<<"PAL profiles, short/held jumps, frame rates, wall and ceiling passed.\n";
 }

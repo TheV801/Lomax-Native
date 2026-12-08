@@ -1,5 +1,5 @@
 #include <windows.h>
-1 DIALOGEX 0,0,233,132
+1 DIALOGEX 0,0,267,203
 STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Lomax - movimiento experimental PAL"
 FONT 9,"Segoe UI"
@@ -12,6 +12,11 @@ BEGIN
  COMBOBOX 103,99,52,123,140,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
  LTEXT "Campo de vision",-1,10,76,84,10
  COMBOBOX 104,99,73,123,100,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
- LTEXT "Flechas: correr. Espacio: saltar. F2: camara.",-1,10,95,212,10
- DEFPUSHBUTTON "Abrir pista 01...",IDOK,133,110,89,15
+ LTEXT "Correr: Izq/Der o A/D | cruceta o stick izquierdo",-1,10,95,248,10
+ LTEXT "Saltar: Espacio, W o Arriba | Cruz (mantener: mas alto)",-1,10,107,248,10
+ LTEXT "Camara libre: F2 | Create. Mover: flechas/WASD o mando",-1,10,119,248,10
+ LTEXT "Reiniciar: R | Triangulo. Ayuda: F1 | Options. Salir: Esc.",-1,10,131,248,10
+ GROUPBOX "Prueba del mando", -1,8,147,250,29
+ LTEXT "Esperando...",105,15,158,235,12
+ DEFPUSHBUTTON "Abrir pista 01...",IDOK,168,182,89,15
 END

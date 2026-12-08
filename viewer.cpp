@@ -8,6 +8,7 @@
 #include <fstream>
 #include <string>
 #include "motion.hpp"
+#include "gamepad.hpp"
 #include "sprites.hpp"
 
 namespace {
@@ -16,7 +17,10 @@ constexpr int widths[]={320,1280,1920,2560,2048,3840,5120,7680};
 constexpr int heights[]={240,720,1080,1440,1080,2160,2880,4320};
 constexpr double aspects[]={4./3,16./9,16./10,21./9,32./9};
 int fps=60,mode=0,res=1,aspect=0;
-lomax::Map terrain;
+lomax::Map terrain,trees,towers;
+Gamepad pad;
+bool helpVisible=false;
+bool key(int k){return (GetAsyncKeyState(k)&0x8000)!=0;}
 lomax::Hero hero;
 lomax::Art art;
 std::vector<std::uint32_t> viewport;
@@ -31,11 +35,15 @@ void populate(HWND dialog,int id,std::initializer_list<const wchar_t*> choices,i
 }
 INT_PTR CALLBACK settings(HWND dialog,UINT msg,WPARAM wp,LPARAM) {
     if(msg==WM_INITDIALOG) {
+        SetTimer(dialog,1,50,nullptr);
         populate(dialog,101,{L"20 FPS",L"30 FPS",L"60 FPS",L"90 FPS",L"120 FPS",L"144 FPS",L"240 FPS"},2);
         populate(dialog,102,{L"Ventana",L"Sin bordes",L"Pantalla completa"},0);
         populate(dialog,103,{L"Base del visor (320 x 240)",L"720p",L"1080p",L"1440p",L"2K DCI (2048 x 1080)",L"4K UHD",L"5K",L"8K UHD"},1);
         populate(dialog,104,{L"4:3",L"16:9",L"16:10",L"21:9",L"32:9"},0);
         return TRUE;
+    }
+    if(msg==WM_TIMER){
+        pad.pump();SetDlgItemTextW(dialog,105,pad.status().c_str());return TRUE;
     }
     if(msg==WM_COMMAND && (LOWORD(wp)==IDOK || LOWORD(wp)==IDCANCEL)) {
         auto selected=[dialog](int id){return int(SendDlgItemMessageW(dialog,id,CB_GETCURSEL,0,0));};
@@ -58,10 +66,20 @@ void draw(HWND window,HDC dc) {
     for(auto& bar:bars)FillRect(dc,&bar,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
     SetStretchBltMode(dc,COLORONCOLOR);
     int vw=viewWidth(), camX=int(cx), camY=int(cy);
-    for(int y=0;y<240;++y)
-        std::copy_n(terrain.rgb.begin()+(camY+y)*terrain.width+camX,vw,viewport.begin()+y*vw);
+    constexpr unsigned clear=0xff000000u;
+    for(int y=0;y<240;++y){
+        int fy=std::clamp(y+camY/6,0,towers.height-1);
+        int ty=std::clamp(y+camY/3,0,trees.height-1);
+        for(int x=0;x<vw;++x){
+            unsigned px=terrain.rgb[(camY+y)*terrain.width+camX+x];
+            if(px==clear)px=trees.rgb[ty*trees.width+(camX/2+x)%trees.width];
+            if(px==clear)px=towers.rgb[fy*towers.width+(camX/4+x)%towers.width];
+            if(px==clear)px=0x302148u; // Provisional sky behind the disc layers.
+            viewport[y*vw+x]=px;
+        }
+    }
     const auto& clip=art.clips[hero.pose];
-    size_t frame=hero.pose==2?std::min<size_t>(hero.ticks/8,clip.size()-1):(hero.ticks/(hero.pose?8:14))%clip.size();
+    size_t frame=hero.pose==2?std::min<size_t>(hero.ticks/4,clip.size()-1):(hero.ticks/(hero.pose?4:6))%clip.size();
     for(const auto& part:clip[frame]){
         for(int y=0;y<part.h;++y)for(int x=0;x<part.w;++x){
             int dx=int(hero.x)+(hero.left?-part.x-x-1:part.x+x)-camX;
@@ -71,13 +89,21 @@ void draw(HWND window,HDC dc) {
         }
     }
     StretchDIBits(dc,left,top,dw,dh,0,0,vw,240,viewport.data(),&bitmap,DIB_RGB_COLORS,SRCCOPY);
+    if(helpVisible){
+        RECT box{left+8,top+8,std::min(left+dw,left+570),std::min(top+dh,top+180)};
+        FillRect(dc,&box,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+        InflateRect(&box,-6,-4);SetTextColor(dc,RGB(255,255,255));SetBkMode(dc,TRANSPARENT);
+        std::wstring guide=L"CONTROLES  |  Pausa\nCorrer: flechas o A/D | cruceta o stick izquierdo\nSaltar: Espacio, W o Arriba | Cruz (mantener para ganar altura)\nCamara libre: F2 | Create. Mover con flechas, WASD o mando.\nReiniciar: R | Triangulo. Salir: Esc.\nCerrar ayuda: F1 | Options\n"+pad.status();
+        DrawTextW(dc,guide.c_str(),-1,&box,DT_LEFT|DT_WORDBREAK|DT_NOPREFIX);
+    }
 }
 LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==WM_PAINT){PAINTSTRUCT ps;auto dc=BeginPaint(w,&ps);draw(w,dc);EndPaint(w,&ps);return 0;}
     if(msg==WM_ERASEBKGND)return 1;
     if(msg==WM_KEYDOWN && wp==VK_ESCAPE){DestroyWindow(w);return 0;}
     if(msg==WM_KEYDOWN && !(lp&(1LL<<30))){
-        if(wp==VK_SPACE && !freeCamera)jumpQueued=true;
+        if(wp==VK_F1){helpVisible=!helpVisible;jumpQueued=false;}
+        if((wp==VK_SPACE || wp==VK_UP || wp=='W') && !freeCamera && !helpVisible)jumpQueued=true;
         if(wp==VK_F2){freeCamera=!freeCamera;jumpQueued=false;}
         if(wp=='R'){hero.reset(terrain);jumpQueued=false;}
     }
@@ -86,6 +112,7 @@ LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     return DefWindowProcW(w,msg,wp,lp);
 }
 int launch(HINSTANCE app) {
+    pad.start();
     if(DialogBoxParamW(app,MAKEINTRESOURCEW(1),nullptr,settings,0)!=IDOK)return 0;
     wchar_t path[32768]={};OPENFILENAMEW dlg{};dlg.lStructSize=sizeof(dlg);dlg.lpstrFile=path;dlg.nMaxFile=32768;
     dlg.lpstrTitle=L"Selecciona el BIN de la pista 01 de Lomax PAL";dlg.lpstrFilter=L"Pista 01 (*.bin)\0*.bin\0";
@@ -105,7 +132,12 @@ int launch(HINSTANCE app) {
         }
         return world;
     };
-    terrain=lomax::firstTerrain(readWorld(13742,1310488));
+    auto medieval=readWorld(13742,1310488);
+    auto colors=lomax::stageColors(medieval);
+    terrain=lomax::firstTerrain(medieval);
+    trees=lomax::decodeLayer(medieval,11,&colors);
+    towers=lomax::decodeLayer(medieval,12,&colors);
+    lomax::buildRock(terrain);
     art=lomax::heroArt(readWorld(13183,1003820));
     hero.reset(terrain);
     viewport.resize(viewWidth()*240);
@@ -136,20 +168,28 @@ int launch(HINSTANCE app) {
         double dt=std::min(0.1,std::chrono::duration<double>(now-prev).count());prev=now;
         next+=std::chrono::nanoseconds(1000000000/fps);if(next<now)next=now;
         if(GetForegroundWindow()==win){
-            auto down=[](int key){return int((GetAsyncKeyState(key)&0x8000)!=0);};
+            pad.pump();
+            if(pad.help){helpVisible=!helpVisible;jumpQueued=false;}
+            if(!helpVisible && pad.camera){freeCamera=!freeCamera;jumpQueued=false;}
+            if(!helpVisible && pad.reset){hero.reset(terrain);jumpQueued=false;}
+            if(!helpVisible && !freeCamera && pad.press)jumpQueued=true;
+            int move=std::clamp(int(key(VK_RIGHT)||key('D'))-int(key(VK_LEFT)||key('A'))+pad.axis(),-1,1);
+            int vertical=std::clamp(int(key(VK_DOWN)||key('S'))-int(key(VK_UP)||key('W'))+pad.axis(true),-1,1);
+            bool held=key(VK_SPACE)||key(VK_UP)||key('W')||pad.button(SDL_CONTROLLER_BUTTON_A);
+            if(helpVisible){accumulator=0;InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);continue;}
             if(!freeCamera){
                 accumulator+=dt;
-                while(accumulator>=1./120){
-                    hero.step(terrain,down(VK_RIGHT)-down(VK_LEFT),jumpQueued);
-                    jumpQueued=false;accumulator-=1./120;
+                while(accumulator>=1./50){
+                    hero.step(terrain,move,jumpQueued,held);
+                    jumpQueued=false;accumulator-=1./50;
                 }
                 cx=std::clamp(hero.x-viewWidth()/2,0.,double(terrain.width-viewWidth()));
                 cy=std::clamp(hero.y-168,0.,double(terrain.height-240));
             }else{
-                cx=std::clamp(cx+200*dt*(down(VK_RIGHT)-down(VK_LEFT)),0.,double(terrain.width-viewWidth()));
-                cy=std::clamp(cy+200*dt*(down(VK_DOWN)-down(VK_UP)),0.,double(terrain.height-240));
+                cx=std::clamp(cx+200*dt*move,0.,double(terrain.width-viewWidth()));
+                cy=std::clamp(cy+200*dt*vertical,0.,double(terrain.height-240));
             }
-        }else accumulator=0;
+        }else {pad.pump();accumulator=0;jumpQueued=false;}
         if(!IsIconic(win)){InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);}
     }
 }

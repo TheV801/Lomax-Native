@@ -17,7 +17,7 @@ jobs:
         run: |
           cmake -S . -B build -A x64
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build build --config Release
+          cmake --build build --config Release --parallel 4
       - name: Probar el salto en Windows
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Empaquetar y publicar vista previa
@@ -26,5 +26,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "preview-$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT"
-          Compress-Archive -Path build/Release/LomaxTerrain.exe,build/Release/LomaxImport.exe,README.md -DestinationPath Lomax-Movimiento-Windows-x64.zip
-          gh release create $tag Lomax-Movimiento-Windows-x64.zip --target $env:GITHUB_SHA --prerelease --title "Demo de movimiento para Windows x64 ($tag)" --notes "Demo de carrera, salto y aterrizaje sobre el terreno medieval. Requiere el BIN de la pista 01 del disco europeo de PS1 SLES-00451. Enemigos, audio y progresión pendientes."
+          Compress-Archive -Path build/Release/LomaxTerrain.exe,build/Release/LomaxImport.exe,build/SDL-LICENSE.txt,README.md -DestinationPath Lomax-Movimiento-Windows-x64.zip
+          gh release create $tag Lomax-Movimiento-Windows-x64.zip --target $env:GITHUB_SHA --prerelease --title "Demo de movimiento para Windows x64 ($tag)" --notes "Salto variable, pendientes PAL, colisiones, dos fondos medievales y compatibilidad con DualSense. Requiere el BIN de la pista 01 del disco europeo de PS1 SLES-00451. Enemigos, audio y progresión pendientes."
