@@ -7,7 +7,8 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include "map.hpp"
+#include "motion.hpp"
+#include "sprites.hpp"
 
 namespace {
 constexpr int frameRates[]={20,30,60,90,120,144,240};
@@ -16,6 +17,10 @@ constexpr int heights[]={240,720,1080,1440,1080,2160,2880,4320};
 constexpr double aspects[]={4./3,16./9,16./10,21./9,32./9};
 int fps=60,mode=0,res=1,aspect=0;
 lomax::Map terrain;
+lomax::Hero hero;
+lomax::Art art;
+std::vector<std::uint32_t> viewport;
+bool freeCamera=false,jumpQueued=false;
 double cx=0,cy=320;
 bool exclusive=false;
 BITMAPINFO bitmap{};
@@ -52,12 +57,31 @@ void draw(HWND window,HDC dc) {
     RECT bars[]={{0,0,w,top},{0,top+dh,w,h},{0,top,left,top+dh},{left+dw,top,w,top+dh}};
     for(auto& bar:bars)FillRect(dc,&bar,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
     SetStretchBltMode(dc,COLORONCOLOR);
-    StretchDIBits(dc,left,top,dw,dh,int(cx),int(cy),viewWidth(),240,terrain.rgb.data(),&bitmap,DIB_RGB_COLORS,SRCCOPY);
+    int vw=viewWidth(), camX=int(cx), camY=int(cy);
+    for(int y=0;y<240;++y)
+        std::copy_n(terrain.rgb.begin()+(camY+y)*terrain.width+camX,vw,viewport.begin()+y*vw);
+    const auto& clip=art.clips[hero.pose];
+    size_t frame=hero.pose==2?std::min<size_t>(hero.ticks/8,clip.size()-1):(hero.ticks/(hero.pose?8:14))%clip.size();
+    for(const auto& part:clip[frame]){
+        for(int y=0;y<part.h;++y)for(int x=0;x<part.w;++x){
+            int dx=int(hero.x)+(hero.left?-part.x-x-1:part.x+x)-camX;
+            int dy=int(hero.y)+part.y+y-camY;
+            unsigned index=part.pixels[y*part.w+x];
+            if(index && dx>=0 && dx<vw && dy>=0 && dy<240)viewport[dy*vw+dx]=art.colors[index];
+        }
+    }
+    StretchDIBits(dc,left,top,dw,dh,0,0,vw,240,viewport.data(),&bitmap,DIB_RGB_COLORS,SRCCOPY);
 }
 LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==WM_PAINT){PAINTSTRUCT ps;auto dc=BeginPaint(w,&ps);draw(w,dc);EndPaint(w,&ps);return 0;}
     if(msg==WM_ERASEBKGND)return 1;
     if(msg==WM_KEYDOWN && wp==VK_ESCAPE){DestroyWindow(w);return 0;}
+    if(msg==WM_KEYDOWN && !(lp&(1LL<<30))){
+        if(wp==VK_SPACE && !freeCamera)jumpQueued=true;
+        if(wp==VK_F2){freeCamera=!freeCamera;jumpQueued=false;}
+        if(wp=='R'){hero.reset(terrain);jumpQueued=false;}
+    }
+    if(msg==WM_KILLFOCUS)jumpQueued=false;
     if(msg==WM_DESTROY){PostQuitMessage(0);return 0;}
     return DefWindowProcW(w,msg,wp,lp);
 }
@@ -73,14 +97,20 @@ int launch(HINSTANCE app) {
     disc.seekg(15628LL*2352+24);
     char boot[68];disc.read(boot,sizeof boot);
     if(std::string(boot,sizeof boot).find("sles_004.51;1")==std::string::npos)throw std::runtime_error("Se requiere SLES-00451.");
-    lomax::Bytes world(1310488);
-    for(size_t i=0;i<world.size();i+=2048) {
-        disc.seekg((13742LL+i/2048)*2352+24);
-        disc.read(reinterpret_cast<char*>(&world[i]),std::min<size_t>(2048,world.size()-i));
-    }
-    terrain=lomax::firstTerrain(world);
-    auto& info=bitmap.bmiHeader;info.biSize=sizeof(info);info.biWidth=terrain.width;
-    info.biHeight=-terrain.height;info.biPlanes=1;info.biBitCount=32;info.biCompression=BI_RGB;
+    auto readWorld=[&disc](int sector,size_t length){
+        lomax::Bytes world(length);
+        for(size_t i=0;i<length;i+=2048){
+            disc.seekg((sector+static_cast<long long>(i/2048))*2352+24);
+            disc.read(reinterpret_cast<char*>(&world[i]),std::min<size_t>(2048,length-i));
+        }
+        return world;
+    };
+    terrain=lomax::firstTerrain(readWorld(13742,1310488));
+    art=lomax::heroArt(readWorld(13183,1003820));
+    hero.reset(terrain);
+    viewport.resize(viewWidth()*240);
+    auto& info=bitmap.bmiHeader;info.biSize=sizeof(info);info.biWidth=viewWidth();
+    info.biHeight=-240;info.biPlanes=1;info.biBitCount=32;info.biCompression=BI_RGB;
     WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=app;wc.lpszClassName=L"LomaxTerrain";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
     if(!RegisterClassW(&wc))throw std::runtime_error("Error al registrar la ventana.");
     if(mode==2) {
@@ -92,11 +122,12 @@ int launch(HINSTANCE app) {
     RECT r{0,0,widths[res],heights[res]};
     if(mode==0)AdjustWindowRect(&r,style,FALSE);
     else {r.right=GetSystemMetrics(SM_CXSCREEN);r.bottom=GetSystemMetrics(SM_CYSCREEN);}
-    HWND win=CreateWindowW(wc.lpszClassName,L"Lomax - terreno medieval | Flechas: camara | Esc: salir",style,mode?0:CW_USEDEFAULT,mode?0:CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,app,nullptr);
+    HWND win=CreateWindowW(wc.lpszClassName,L"Lomax - terreno medieval | Flechas: correr | Espacio: saltar | F2: camara | R: reiniciar",style,mode?0:CW_USEDEFAULT,mode?0:CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,app,nullptr);
     if(!win)throw std::runtime_error("Error al crear la ventana.");
     ShowWindow(win,SW_SHOW);
     using Clock=std::chrono::steady_clock;
     auto prev=Clock::now(), next=prev;
+    double accumulator=0;
     for(;;) {
         MSG m;
         while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)){if(m.message==WM_QUIT)return 0;TranslateMessage(&m);DispatchMessageW(&m);}
@@ -106,9 +137,19 @@ int launch(HINSTANCE app) {
         next+=std::chrono::nanoseconds(1000000000/fps);if(next<now)next=now;
         if(GetForegroundWindow()==win){
             auto down=[](int key){return int((GetAsyncKeyState(key)&0x8000)!=0);};
-            cx=std::clamp(cx+200*dt*(down(VK_RIGHT)-down(VK_LEFT)),0.,double(terrain.width-viewWidth()));
-            cy=std::clamp(cy+200*dt*(down(VK_DOWN)-down(VK_UP)),0.,double(terrain.height-240));
-        }
+            if(!freeCamera){
+                accumulator+=dt;
+                while(accumulator>=1./120){
+                    hero.step(terrain,down(VK_RIGHT)-down(VK_LEFT),jumpQueued);
+                    jumpQueued=false;accumulator-=1./120;
+                }
+                cx=std::clamp(hero.x-viewWidth()/2,0.,double(terrain.width-viewWidth()));
+                cy=std::clamp(hero.y-168,0.,double(terrain.height-240));
+            }else{
+                cx=std::clamp(cx+200*dt*(down(VK_RIGHT)-down(VK_LEFT)),0.,double(terrain.width-viewWidth()));
+                cy=std::clamp(cy+200*dt*(down(VK_DOWN)-down(VK_UP)),0.,double(terrain.height-240));
+            }
+        }else accumulator=0;
         if(!IsIconic(win)){InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);}
     }
 }

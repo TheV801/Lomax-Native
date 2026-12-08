@@ -18,11 +18,13 @@ jobs:
           cmake -S . -B build -A x64
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build --config Release
+      - name: Probar el salto en Windows
+        run: ctest --test-dir build -C Release --output-on-failure
       - name: Empaquetar y publicar vista previa
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "preview-$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT"
-          Compress-Archive -Path build/Release/LomaxTerrain.exe,build/Release/LomaxImport.exe,README.md -DestinationPath Lomax-Terrain-Windows-x64.zip
-          gh release create $tag Lomax-Terrain-Windows-x64.zip --target $env:GITHUB_SHA --prerelease --title "Visor de terreno para Windows x64 ($tag)" --notes "Prototipo de cámara del mapa medieval. Requiere el BIN de la pista 01 del disco europeo de PS1 SLES-00451. El juego aún no es jugable."
+          Compress-Archive -Path build/Release/LomaxTerrain.exe,build/Release/LomaxImport.exe,README.md -DestinationPath Lomax-Movimiento-Windows-x64.zip
+          gh release create $tag Lomax-Movimiento-Windows-x64.zip --target $env:GITHUB_SHA --prerelease --title "Demo de movimiento para Windows x64 ($tag)" --notes "Demo de carrera, salto y aterrizaje sobre el terreno medieval. Requiere el BIN de la pista 01 del disco europeo de PS1 SLES-00451. Enemigos, audio y progresión pendientes."

@@ -9,6 +9,7 @@ using Bytes = std::vector<unsigned char>;
 struct Map {
     int width, height;
     std::vector<std::uint32_t> rgb;
+    Bytes surfaces;
 };
 inline unsigned be16(const unsigned char* p) { return unsigned(p[0]) * 256 + p[1]; }
 inline std::uint32_t be32(const unsigned char* p) { return (std::uint32_t(be16(p)) << 16) + be16(p+2); }
@@ -32,9 +33,10 @@ inline Map firstTerrain(const Bytes& world) {
     }
     if (head.size()<1032) throw std::runtime_error("Falta la paleta.");
     unsigned w=be32(head.data()), h=be32(head.data()+4);
-    if (w!=396 || h!=80 || layout.size()<w*h/2 || table.size()%16 || cells.size()%64)
+    if (w!=396 || h!=80 || layout.size()!=3*w*h/4 || table.size()%16 || cells.size()%64)
         throw std::runtime_error("Mapa medieval no reconocido.");
-    Map map{int(w*8), int(h*8),std::vector<std::uint32_t>(w*h*64)};
+    Map map{int(w*8), int(h*8),std::vector<std::uint32_t>(w*h*64),
+            Bytes(layout.begin()+w*h/2, layout.end())};
     std::uint32_t palette[256];
     for (unsigned i=0;i<256;++i) {
         const auto* p=&head[520+2*i];
