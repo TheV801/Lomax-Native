@@ -13,6 +13,7 @@
 #include <windows.h>
 #include <commdlg.h>
 #endif
+#include "disc.hpp"
 namespace fs = std::filesystem;
 struct World { const char* name; unsigned sector, bytes; };
 constexpr World worlds[] = {
@@ -69,13 +70,9 @@ int run(const fs::path& track, const fs::path& dest) {
 int wmain(int argc,wchar_t** argv) {
  try {
   if(argc==3)return run(argv[1],argv[2]);
-  wchar_t path[32768]={}; OPENFILENAMEW dlg={};
-  dlg.lStructSize=sizeof(dlg);dlg.lpstrFile=path;dlg.nMaxFile=32768;
-  dlg.lpstrFilter=L"Pista 01 (*.bin)\0*.bin\0";dlg.lpstrTitle=L"Lomax PAL - selecciona el BIN de la pista 01";
-  dlg.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
-  if(!GetOpenFileNameW(&dlg))return 1;
-  auto dest=fs::path(path).parent_path()/L"Lomax-worlds";
-  run(path,dest);MessageBoxW(nullptr,dest.c_str(),L"Mundos importados",MB_OK);return 0;
+  auto folder=lomax::chooseDiscFolder();if(folder.empty())return 0;
+  auto cd=lomax::openDisc(folder);auto dest=folder/L"Lomax-worlds";
+  run(cd.files[0],dest);MessageBoxW(nullptr,dest.c_str(),L"Mundos importados",MB_OK);return 0;
  } catch(const std::exception& e){MessageBoxA(nullptr,e.what(),"Error de importacion",MB_ICONERROR);return 1;}
 }
 #else

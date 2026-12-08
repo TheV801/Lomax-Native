@@ -43,8 +43,9 @@ struct Hero{
     bool grounded=false,left=false;
     unsigned ticks=0;
     int pose=0;
+    int spawnX=64,spawnY=0;
     void reset(const Map& m){
-        *this=Hero{};y=landing(m,x,0,m.height);
+        int sx=spawnX,sy=spawnY;*this=Hero{};spawnX=sx;spawnY=sy;x=sx;y=landing(m,x,sy,m.height);
         if(!std::isfinite(y))throw std::runtime_error("Falta el suelo inicial.");
         grounded=true;
     }

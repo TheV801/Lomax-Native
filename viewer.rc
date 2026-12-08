@@ -15,8 +15,8 @@ BEGIN
  LTEXT "Correr: Izq/Der o A/D | cruceta o stick izquierdo",-1,10,95,248,10
  LTEXT "Saltar: Espacio, W o Arriba | Cruz (mantener: mas alto)",-1,10,107,248,10
  LTEXT "Camara libre: F2 | Create. Mover: flechas/WASD o mando",-1,10,119,248,10
- LTEXT "Reiniciar: R | Triangulo. Ayuda: F1 | Options. Salir: Esc.",-1,10,131,248,10
+ LTEXT "Giro: X | Cuadrado. Ayuda: F1 | Options. Esc: salir.",-1,10,131,248,10
  GROUPBOX "Prueba del mando", -1,8,147,250,29
  LTEXT "Esperando...",105,15,158,235,12
- DEFPUSHBUTTON "Abrir pista 01...",IDOK,168,182,89,15
+ DEFPUSHBUTTON "Carpeta del disco...",IDOK,168,182,89,15
 END

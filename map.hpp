@@ -65,8 +65,8 @@ inline Bytes stageColors(const Bytes& world){
     for(size_t i=0;i+8<=world.size();){
         unsigned n=be32(&world[i+4]);
         if(n>world.size()-i-8)break;
-        if(be32(&world[i])==0x48454144 && n>=2056)
-            return Bytes(world.begin()+i+8,world.begin()+i+8+2056);
+        if(be32(&world[i])==0x48454144 && n>=5128)
+            return Bytes(world.begin()+i+8,world.begin()+i+8+5128);
         i+=8+n;
     }
     throw std::runtime_error("Falta la paleta medieval.");

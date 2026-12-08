@@ -6,7 +6,7 @@
 
 struct Gamepad {
     SDL_GameController* device=nullptr;
-    bool ready=false,press=false,camera=false,reset=false,help=false;
+    bool ready=false,press=false,attack=false,camera=false,help=false;
     void start(){
         SDL_SetMainReady();
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
@@ -19,7 +19,7 @@ struct Gamepad {
             if(SDL_IsGameController(i))device=SDL_GameControllerOpen(i);
     }
     void pump(){
-        press=camera=reset=help=false;
+        press=attack=camera=help=false;
         if(!ready)return;
         SDL_Event e;
         while(SDL_PollEvent(&e)){
@@ -31,9 +31,9 @@ struct Gamepad {
             }
             if(e.type==SDL_CONTROLLERBUTTONDOWN && e.cbutton.which==id){
                 switch(e.cbutton.button){
+                    case SDL_CONTROLLER_BUTTON_X:attack=true;break;
                     case SDL_CONTROLLER_BUTTON_A:press=true;break;
                     case SDL_CONTROLLER_BUTTON_BACK:camera=true;break;
-                    case SDL_CONTROLLER_BUTTON_Y:reset=true;break;
                     case SDL_CONTROLLER_BUTTON_START:help=true;break;
                 }
             }
@@ -60,7 +60,6 @@ struct Gamepad {
         if(axis(true))return name+(axis(true)>0?L"Abajo":L"Arriba");
         if(button(SDL_CONTROLLER_BUTTON_START))return name+L"Options: ayuda";
         if(button(SDL_CONTROLLER_BUTTON_BACK))return name+L"Create: camara";
-        if(button(SDL_CONTROLLER_BUTTON_Y))return name+L"Triangulo: reinicio";
         return name+L"en reposo";
     }
     ~Gamepad(){if(device)SDL_GameControllerClose(device);if(ready)SDL_Quit();}
