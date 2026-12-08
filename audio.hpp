@@ -3,6 +3,7 @@
 #include <SDL.h>
 #include <filesystem>
 #include <fstream>
+#include <cmath>
 struct Audio {
     SDL_AudioDeviceID device=0;
     std::vector<short> music;
@@ -11,9 +12,33 @@ struct Audio {
     size_t cursor=0;
     std::uint64_t effectTime=0;
     bool playing=false;
+    int introCue=-1;
+    unsigned cueFrame=0;
+    void setIntroCue(int cue){
+        if(device)SDL_LockAudioDevice(device);
+        introCue=cue;cueFrame=0;
+        if(device)SDL_UnlockAudioDevice(device);
+    }
+    int introSample(){
+        if(introCue>1 || cueFrame>=105840)return 0;
+        double t=cueFrame++/44100.0;
+        const double notes[2][3]={{110.,164.81,220.},{392.,493.88,587.33}};
+        double value=0;
+        for(int k=0;k<3;++k){
+            double elapsed=t-k*(introCue?.15:.08);
+            if(elapsed<0)continue;
+            double fade=std::min(1.,elapsed/(introCue?.018:.18))*std::exp(-elapsed*(introCue?2.9:1.35));
+            value+=fade*std::sin(6.283185307*notes[introCue][k]*elapsed);
+        }
+        return int(2300*value*std::min(1.,(2.4-t)/.2));
+    }
     static void mix(void* ctx,Uint8* stream,int bytes){
         auto& a=*static_cast<Audio*>(ctx);auto* dst=reinterpret_cast<short*>(stream);
         for(int i=0;i<bytes/2;i+=2){
+            if(a.introCue>=0){
+                auto sample=static_cast<short>(a.introSample());
+                dst[i]=dst[i+1]=sample;continue;
+            }
             int fx=0;
             if(a.playing){
                 size_t k=size_t(a.effectTime/44100);

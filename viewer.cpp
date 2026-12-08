@@ -82,11 +82,12 @@ void freshGame(){
     clearInput();jumpQueued=freeCamera=helpVisible=paused=false;cx=0;cy=std::max(0.,hero.y-168);
 }
 void advanceIntro(bool skip){
+    int oldPage=introTick/cardTicks;
     if(skip)introTick=(introTick/cardTicks+1)*cardTicks;
     else ++introTick;
     if(introTick>=(int(cards.size())+bootCards)*cardTicks){
-        screen=Screen::Title;demoTick=0;audio.pause(mute);
-    }
+        screen=Screen::Title;demoTick=0;audio.setIntroCue(-1);audio.pause(mute);
+    }else if(oldPage!=introTick/cardTicks)audio.setIntroCue(introTick/cardTicks);
 }
 void frontButton(bool start,bool select,bool action){
     if(screen==Screen::Intro){if(start||action)advanceIntro(true);return;}
@@ -235,7 +236,7 @@ LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         confirming=true;jumpQueued=false;audio.pause(true);
         int choice=MessageBoxW(w,L"¿Quieres salir del juego?",L"Lomax",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2);
         pad.pump();confirming=false;resetClock=true;
-        if(choice==IDYES)DestroyWindow(w);else audio.pause(mute||helpVisible||paused||screen==Screen::Intro);
+        if(choice==IDYES)DestroyWindow(w);else audio.pause(mute||helpVisible||paused);
         return 0;
     }
     if(msg==WM_KEYDOWN && !(lp&(1LL<<30))){
@@ -297,8 +298,8 @@ int launch(HINSTANCE app) {
         screen=Screen::Intro;
     }
     auto sounds=readWorld(24,294984);
+    if(showIntro)audio.setIntroCue(0);
     audio.start(cd.files[1],sounds);
-    if(showIntro)audio.pause(true);
     WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=app;wc.lpszClassName=L"LomaxTerrain";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
     if(!RegisterClassW(&wc))throw std::runtime_error("Error al registrar la ventana.");
     fullscreen=mode!=0;

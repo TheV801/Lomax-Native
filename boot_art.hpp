@@ -21,7 +21,7 @@ inline std::vector<BootFace> bootFaces(const Bytes& data){
             if(index>=337)throw std::runtime_error("Vertice fuera de rango.");
             size_t v=12+0x231c+index*8;
             double x=int16_t(word(v)),y=int16_t(word(v+2)),z=int16_t(word(v+4));
-            f.x[j]=x;f.y[j]=.91*y+.415*z;f.depth+=.91*z-.415*y;
+            f.x[j]=x;f.y[j]=.91*y-.415*z;f.depth+=-.91*z-.415*y;
         }
         faces.push_back(f);
     }
