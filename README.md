@@ -6,6 +6,12 @@ Arriba permite agarrarse y subir por una cuerda. Salto permite soltarse. Los tra
 
 Los Henchlemmings saltan con fases individuales. El giro y el casco convierten al enemigo en una animación de lemming liberado. El casco regresa a Lomax después del lanzamiento. Un golpe con el casco puesto lo hace perder, y un golpe sin protección devuelve a Lomax al punto de control. Se leen del disco las áreas de contacto de los actores, los gráficos y los efectos de sonido. El comportamiento de los enemigos, las recompensas de vasijas, los puentes, la flotación y los tiempos del combate son provisionales. El ladrón y los peces usan contactos básicos. Faltan sus patrones particulares, otros enemigos, mecanismos, música por zona, guardado y el resto de los mundos.
 
+## Presentación y pantalla completa
+
+La casilla del lanzador recuerda si mostrar el aviso PAL, los logotipos y las pantallas de carga del disco. Al omitir la presentación se entra directamente al título. El logotipo procede de TITLEXXX.WLD. El fondo ejecuta una demostración del primer mapa. Enter u Options inicia una partida nueva. Tab o Create abre las opciones de audio y Cruz o Espacio alterna el sonido. Durante una partida, Options pausa y Create selecciona la habilidad.
+
+F11 alterna ventana y pantalla completa desde el título, la presentación o el juego. En pantalla completa se ocupa el monitor conservando la proporción elegida. Si el modo exclusivo solicitado está disponible, se usa la resolución seleccionada. En caso contrario se usa una ventana sin bordes con la resolución del escritorio.
+
 ## Controles
 
 | Función | PlayStation | DualSense | Teclado |
@@ -32,7 +38,7 @@ La consulta del terreno en 0x80019AC0 usa los bits de forma y orientación de ca
 
 ## Fondos y color
 
-Direct2D compone las texturas y animaciones directamente en el destino de Windows. Se mantienen los píxeles del arte original y las coordenadas fraccionarias de cámara y personaje hasta el dibujado final. La demo recupera una capa de torres y una de árboles de MEDIEVAL.WLD y las compone con el terreno y el actor de paralaje presente en los datos del mapa. Cada tesela selecciona su propia paleta y orientación. El índice transparente deja ver la capa inferior incluso junto a píxeles negros opacos. Las velocidades de paralaje, la colocación de las capas y el color del cielo son provisionales. No se ha comprobado toda la composición contra una captura PAL.
+Direct2D compone las texturas y animaciones directamente en el destino de Windows. Se mantienen los píxeles del arte original y las coordenadas fraccionarias de cámara y personaje hasta el dibujado final. La demo dibuja la capa de nubes del disco, una capa de torres y una de árboles de MEDIEVAL.WLD y las compone con el terreno y el actor de paralaje presente en los datos del mapa. Cada tesela selecciona su propia paleta y orientación. El índice transparente deja ver la capa inferior incluso junto a píxeles negros opacos. Las velocidades de paralaje, la colocación de las capas y el color del cielo son provisionales. No se ha comprobado toda la composición contra una captura PAL.
 
 ## Abrir la demo
 

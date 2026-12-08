@@ -15,6 +15,10 @@ struct Map {
 inline unsigned be16(const unsigned char* p) { return unsigned(p[0]) * 256 + p[1]; }
 inline std::uint32_t be32(const unsigned char* p) { return (std::uint32_t(be16(p)) << 16) + be16(p+2); }
 
+inline unsigned rgb555(unsigned color){
+    auto channel=[color](unsigned shift){return ((color>>shift)&31u)*255u/31u;};
+    return (channel(10)<<16)|(channel(5)<<8)|channel(0);
+}
 inline Map decodeLayer(const Bytes& world,unsigned layer,const Bytes* stagePalette=nullptr) {
     Bytes head, table, layout, cells;
     unsigned current=~0u;
@@ -35,7 +39,7 @@ inline Map decodeLayer(const Bytes& world,unsigned layer,const Bytes* stagePalet
     }
     if (head.size()<1032) throw std::runtime_error("Falta la paleta.");
     unsigned w=be32(head.data()), h=be32(head.data()+4);
-    if (!w || !h || w>1024 || h>512 || w%2 || h%2 || (layer==0 && (w!=396 || h!=80)) || layout.size()!=((3*w*h/4+3)&~3u) || table.size()%16 || cells.size()%64)
+    if (!w || !h || w>1024 || h>512 || w%2 || h%2 || layout.size()!=((3*w*h/4+3)&~3u) || table.size()%16 || cells.size()%64)
         throw std::runtime_error("Mapa medieval no reconocido.");
     Map map{int(w*8), int(h*8),std::vector<std::uint32_t>(w*h*64),
             Bytes(layout.begin()+w*h/2, layout.end()),{}};
@@ -44,8 +48,7 @@ inline Map decodeLayer(const Bytes& world,unsigned layer,const Bytes* stagePalet
     std::uint32_t palette[1024];
     for(unsigned i=0;i<1024;++i){
         unsigned color=colors[8+2*i]+256u*colors[9+2*i];
-        auto ch=[color](unsigned shift){return ((color>>shift)&31u)*255u/31u;};
-        palette[i]=(ch(0)<<16)|(ch(5)<<8)|ch(10);
+        palette[i]=rgb555(color);
     }
     for (unsigned ty=0;ty<h;++ty) for (unsigned tx=0;tx<w;++tx) {
         unsigned block=be16(&layout[2*((ty/2)*(w/2)+tx/2)]);

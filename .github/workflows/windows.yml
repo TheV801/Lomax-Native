@@ -27,4 +27,4 @@ jobs:
         run: |
           $tag = "preview-$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT"
           Compress-Archive -Path build/Release/LomaxTerrain.exe,build/Release/LomaxImport.exe,build/SDL-LICENSE.txt,README.md -DestinationPath Lomax-Movimiento-Windows-x64.zip
-          gh release create $tag Lomax-Movimiento-Windows-x64.zip --target $env:GITHUB_SHA --prerelease --title "Lomax medieval para Windows x64 ($tag)" --notes "Versión de desarrollo: carpeta CUE + 25 BIN, Direct2D, confirmación de salida, música y sonidos del disco, combate, puntos de control y once mapas medievales cargables. Campaña incompleta."
+          gh release create $tag Lomax-Movimiento-Windows-x64.zip --target $env:GITHUB_SHA --prerelease --title "Lomax medieval para Windows x64 ($tag)" --notes "Versión de desarrollo: carpeta CUE + 25 BIN, Direct2D, confirmación de salida, música y sonidos del disco, F11, introducción opcional, título con demostración, nubes, corrección de colores y orientación de sprites. Campaña incompleta."

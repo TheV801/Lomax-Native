@@ -66,14 +66,14 @@ inline Art stageActor(const Bytes& world,unsigned actor,const std::string& seque
                                 auto raw=b[at+8+y*stride+(packed?x/2:x)];
                                 p.pixels[y*w+x]=packed?((raw>>(4*(x%2)))&15):raw;
                             }
-                            unsigned pal=packed?(fmt&0x7fff):0;
+                            unsigned pal=script[r+7];
                             for(unsigned k=0;k<(packed?16u:256u);++k){
                                 size_t off=8+pal*512+2*k;
                                 if(off+2>colors.size())throw std::runtime_error("Paleta de actor ausente.");
                                 auto c=le16(&colors[off]);
-                                auto ch=[c](int s){return ((c>>s)&31)*255/31;};
-                                out.colors[k]=(ch(0)<<16)|(ch(5)<<8)|ch(10);
+                                p.colors[k]=rgb555(c);
                             }
+                            orient(p,script[r+6]);
                             pose.push_back(std::move(p));
                         }
                         at=(at+8+bytes+3)&~size_t(3);

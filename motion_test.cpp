@@ -4,6 +4,10 @@
 using namespace lomax;
 void check(bool valid,const char* name){if(!valid)throw std::runtime_error(name);}
 int main(){
+    Piece p{0,0,3,2,Bytes{1,2,3,4,5,6}};
+    orient(p,24);check(p.pixels==Bytes({6,5,4,3,2,1}),"burst orientation");
+    orient(p,24);check(p.pixels==Bytes({1,2,3,4,5,6}),"orientation round trip");
+    check(rgb555(31)==255 && rgb555(31<<10)==0xff0000,"world RGB channels");
     Hero owner;owner.x=80;owner.y=100;
     HelmetFlight shot;shot.launch(owner);
     for(int i=0;i<17;++i)check(!shot.step(owner),"early return");

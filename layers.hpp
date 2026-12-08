@@ -43,7 +43,7 @@ struct Layers {
     void sprite(const lomax::Piece& p,const lomax::Art& art){
         auto& image=actors[&p];
         if(!image){std::vector<unsigned> data;data.reserve(p.pixels.size());
-            for(auto i:p.pixels)data.push_back(i?0xff000000u|art.colors[i]:0);
+            for(auto i:p.pixels)data.push_back(i?0xff000000u|p.colors[i]:0);
             image=bitmap(p.w,p.h,data);
         }
         target->DrawBitmap(image.Get(),D2D1::RectF(float(p.x),float(p.y),float(p.x+p.w),float(p.y+p.h)),1,D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);

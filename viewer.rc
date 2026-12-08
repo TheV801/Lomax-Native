@@ -1,5 +1,5 @@
 #include <windows.h>
-1 DIALOGEX 0,0,267,228
+1 DIALOGEX 0,0,267,238
 STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Lomax - movimiento experimental PAL"
 FONT 9,"Segoe UI"
@@ -19,5 +19,6 @@ BEGIN
  LTEXT "Pausa: Enter | Options. Ayuda: F1. Esc: confirmar salida.",-1,10,143,248,10
  GROUPBOX "Prueba del mando", -1,8,159,250,29
  LTEXT "Esperando...",105,15,171,235,12
- DEFPUSHBUTTON "Carpeta del disco...",IDOK,168,198,89,15
+ CONTROL "Mostrar presentacion antes del titulo",106,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,193,242,12
+ DEFPUSHBUTTON "Carpeta del disco...",IDOK,168,214,89,15
 END
