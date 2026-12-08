@@ -8,6 +8,10 @@ Descargar el ZIP de la vista previa en Releases, descomprimirlo y abrir LomaxTer
 
 El terreno mide 3168 × 640 píxeles. La cámara conserva 240 píxeles verticales y amplía el campo horizontal de 320 píxeles en 4:3 hasta 853 en 32:9. Las bandas conservan la proporción elegida. La frecuencia elegida es un objetivo de presentación del visor. El monitor y el compositor pueden limitar la frecuencia efectiva. El ajuste base de 320 × 240 es una decisión del prototipo. La opción 2K corresponde a 2048 × 1080. En ventana y sin bordes, la resolución elegida limita el área de dibujo. En pantalla completa se solicita el modo al monitor.
 
+## Equipos modestos
+
+Para empezar, usa 720p, 4:3 y 60 FPS en ventana. Si el movimiento no es estable, prueba 30 FPS y el tamaño base de 320 × 240. El visor conserva el mapa como índices de 8 bits (1,93 MiB en lugar de 7,73 MiB para el búfer de terreno) y no redibuja continuamente cuando la cámara está quieta. Esto no es una medición del rendimiento del juego completo.
+
 ## Disco de referencia
 
 Sony PlayStation, edición europea PAL multilingüe (inglés, francés, alemán, español e italiano), SLES-00451. Imagen BIN/CUE dividida en 25 archivos BIN. La pista 01 usa MODE2/2352, y las pistas 02 a 25 son de audio. Conservar el conjunto completo para el futuro motor. El importador actual lee únicamente la primera pista descomprimida.
