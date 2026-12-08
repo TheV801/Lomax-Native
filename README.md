@@ -1,10 +1,20 @@
 # Lomax Native para Windows x64
 
-Vista previa jugable de la edición europea de PlayStation. El motor abre desde el disco del jugador once mapas de MEDIEVAL.WLD y reconoce los marcadores Exit y Finish en los diez primeros. Una prueba con entradas de movimiento, salto, casco y cuerdas recorrió el primer mapa desde el inicio hasta el segundo. Las otras nueve transiciones se comprobaron colocando al personaje junto a las salidas en una prueba aislada. La campaña sigue en desarrollo. Algunas secciones dependen de mecanismos pendientes y el encuentro final del mundo medieval todavía carece de lógica de jefe.
+Vista previa jugable para Windows 10 y 11 x64 de la edición europea de PlayStation. Los once mapas medievales usan el terreno, los objetos y las animaciones de MEDIEVAL.WLD en el disco del jugador.
 
-Arriba permite agarrarse y subir por una cuerda. Salto permite soltarse. Los trampolines impulsan a Lomax hasta las plataformas superiores. Abajo durante una carrera por una pendiente descendente de 45 grados activa el ataque en descenso. Mantener el botón de habilidad durante la flotación frena la caída.
+## Mundo medieval
 
-Los Henchlemmings saltan con fases individuales. El giro y el casco convierten al enemigo en una animación de lemming liberado. El casco regresa a Lomax después del lanzamiento. Un golpe con el casco puesto lo hace perder, y un golpe sin protección devuelve a Lomax al punto de control. Se leen del disco las áreas de contacto de los actores, los gráficos y los efectos de sonido. El comportamiento de los enemigos, las recompensas de vasijas, los puentes, la flotación y los tiempos del combate son provisionales. El ladrón y los peces usan contactos básicos. Faltan sus patrones particulares, otros enemigos, mecanismos, música por zona, guardado y el resto de los mundos.
+Las plataformas, balsas y columpios transportan al personaje. Las ramas ceden, las cajas ascienden al pisarlas y los brotes impulsan el salto. Con Arriba puedes sujetarte a cuerdas y postes. Al acercarte a un borde en el aire, pulsa hacia él y Arriba para subir. Los generadores vuelven a activar objetos enlazados por los datos del mapa. El ladrón puede llevarse el casco y soltarlo cuando lo rescatas. Los peces lanzan burbujas, los globos sueltan bombas y los barriles explotan cuando los golpeas. El casco absorbe un impacto y los puntos de control fijan la reaparición.
+
+En el undécimo mapa, atrae los misiles del dirigible hacia la roca alta. Cuando empiece a embestir, colócate de forma que choque con la roca. Tras la victoria, Enter u Options devuelve al título. Se reconstruyeron las trayectorias, los tiempos de ataque y el número de impactos del combate. Su equivalencia exacta con la PS1 está pendiente. También quedan pendientes comportamientos secundarios como la asignación completa de habilidades de las vasijas y la música por zona. Los otros mundos siguen en desarrollo.
+
+### Repetir la prueba de recorrido
+
+El ZIP incluye un verificador opcional que ejecuta la misma física y las mismas interacciones que el juego. Comienza en el punto inicial del segundo mapa, conserva el inventario entre mapas y comprueba las nueve transiciones y la victoria. La grabación contiene únicamente entradas de control. Desde la carpeta descomprimida:
+
+```bat
+LomaxReplay.exe "D:\Lomax PAL" medieval.inputs
+```
 
 ## Presentación y pantalla completa
 

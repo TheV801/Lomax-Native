@@ -1,4 +1,4 @@
-#include "encounter.hpp"
+#include "medieval.hpp"
 #include <iostream>
 #include <stdexcept>
 using namespace lomax;
@@ -8,6 +8,18 @@ int main(){
     orient(p,24);check(p.pixels==Bytes({6,5,4,3,2,1}),"burst orientation");
     orient(p,24);check(p.pixels==Bytes({1,2,3,4,5,6}),"orientation round trip");
     check(rgb555(31)==255 && rgb555(31<<10)==0xff0000,"world RGB channels");
+    Spawn ship{59,537,30},rock{60,282,127};Hero bait;AirshipFight fight;
+    bait.x=90;bait.y=200;
+    bool sawReturn=false,sawDive=false;
+    for(unsigned t=1;t<1500 && !fight.won;++t){
+        fight.step(ship,rock,bait,t);
+        sawReturn|=fight.reflected;sawDive|=ship.type==BossDive;
+    }
+    check(sawReturn && sawDive && fight.won,"airship encounter");
+    Spawn platform{47,100,200};platform.args={80,48,3,10,0};
+    moveActor(platform,20);
+    check(platform.x==platform.homeX+platform.dx && platform.y==platform.homeY+platform.dy &&
+          platform.dx!=0 && platform.dy!=0,"moving platform displacement");
     Hero owner;owner.x=80;owner.y=100;
     HelmetFlight shot;shot.launch(owner);
     for(int i=0;i<17;++i)check(!shot.step(owner),"early return");

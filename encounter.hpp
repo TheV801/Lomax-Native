@@ -3,10 +3,10 @@
 #include <cmath>
 namespace lomax {
 enum ObjectKind : unsigned {Pot=2,Hench=3,Spring=17,Finish=33,Checkpoint=34,Exit=35,
-    Freed=100,Broken,Pickup,Bridge,ActiveCheckpoint,Removed};
-inline bool hazard(unsigned id){return (id>=37 && id<=39)||(id>=56 && id<=58);}
-inline bool enemy(unsigned id){return id==Hench||id==29||id==44||id==49;}
-inline bool platform(unsigned id){return id==23||id==26||id==27||id==28||id==47||id==48||id==Bridge;}
+    Freed=100,Broken,Pickup,Bridge,ActiveCheckpoint,Removed,AirMissile,BossDive,Blast,FallenTree,FishBubble,BalloonBomb};
+inline bool hazard(unsigned id){return (id>=37 && id<=39)||(id>=56 && id<=58)||id==66;}
+inline bool enemy(unsigned id){return id==Hench||id==29||id==44||id==49||id==15||id==22;}
+inline bool platform(unsigned id){return id==23||id==26||id==27||id==28||id==47||id==48||id==Bridge||(id>=11 && id<=14)||id==36||id==45||id==46||(id>=51 && id<=54)||id==FallenTree;}
 inline double lift(const Spawn& o,unsigned tick){
     if(o.type!=Hench)return 0;
     double t=(tick+o.x%85)%85;

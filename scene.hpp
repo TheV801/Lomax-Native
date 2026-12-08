@@ -2,7 +2,10 @@
 #include "sprites.hpp"
 #include "motion.hpp"
 namespace lomax {
-struct Spawn{unsigned type;int x,y;int parameter=0;unsigned timer=0;};
+struct Spawn{unsigned type;int x,y;int parameter=0;unsigned timer=0;
+    int homeX=x,homeY=y;
+    std::array<int,5> args{};
+    int dx=0,dy=0;};
 inline std::vector<Spawn> placements(const Bytes& world,unsigned layer){
     for(size_t i=0;i+8<=world.size();){
         unsigned n=be32(&world[i+4]),tag=be32(&world[i]);i+=8;
@@ -13,6 +16,9 @@ inline std::vector<Spawn> placements(const Bytes& world,unsigned layer){
                 auto len=le16(&world[pos]);
                 if(len<10||len>i+n-pos)throw std::runtime_error("Objeto de mapa incompleto.");
                 result.push_back({le16(&world[pos+2]),int(le16(&world[pos+4])),int(le16(&world[pos+6])),len>=12?int(std::int16_t(le16(&world[pos+10]))):0});
+                auto& actor=result.back();
+                for(size_t j=0;j<actor.args.size() && 12+2*j<=len;++j)
+                    actor.args[j]=std::int16_t(le16(&world[pos+10+2*j]));
                 pos+=len;
             }
             return result;

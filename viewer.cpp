@@ -10,156 +10,25 @@
 #include "motion.hpp"
 #include "gamepad.hpp"
 #include "layers.hpp"
-#include "encounter.hpp"
+#include "gameplay.hpp"
 #include "audio.hpp"
 #include "disc.hpp"
 #include "front.hpp"
 
 namespace {
+using namespace lomax_game;
 constexpr int frameRates[]={20,30,60,90,120,144,240};
 constexpr int widths[]={320,1280,1920,2560,2048,3840,5120,7680};
 constexpr int heights[]={240,720,1080,1440,1080,2160,2880,4320};
 constexpr double aspects[]={4./3,16./9,16./10,21./9,32./9};
 int fps=60,mode=0,res=1,aspect=0;
-lomax::Map terrain,trees,towers;
+lomax::Map trees,towers;
 Gamepad pad;
 Audio audio;
 Layers layers;
 bool resetClock=false,confirming=false;
 bool helpVisible=false,paused=false;
 bool key(int k){return (GetAsyncKeyState(k)&0x8000)!=0;}
-lomax::Hero hero;
-lomax::Art art,spinArt,hench,gate,decoration;
-unsigned spinTicks=0,recovery=0;
-std::map<unsigned,lomax::Art> visuals;
-lomax::Art jumpingEnemy,missile,walkArt,duckArt,rollArt,climbArt;
-lomax::HelmetFlight shot;
-int rope=-1;unsigned grabDelay=0;bool rolling=false;
-bool armored=true,ducking=false,walking=false;
-unsigned spare=0,selected=0,charges[2]={},hover=0;
-bool shotQueued=false,useQueued=false,selectQueued=false,reserveQueued=false;
-void clearInput(){shotQueued=useQueued=selectQueued=reserveQueued=false;}
-const wchar_t* abilityName(){return selected?L"Flotar":L"Puente";}
-lomax::Bytes medieval;
-unsigned stage=0,sceneTick=0;
-std::vector<lomax::Spawn> objects;
-void loadStage(unsigned number){
-    auto next=lomax::decodeLayer(medieval,number);
-    lomax::buildRock(next);
-    auto entries=lomax::placements(medieval,number);
-    auto start=std::find_if(entries.begin(),entries.end(),[](auto& obj){return obj.type==16;});
-    if(start==entries.end())throw std::runtime_error("Punto inicial ausente.");
-    lomax::Hero player;player.spawnX=start->x;player.spawnY=start->y;player.reset(next);
-    hero=player;terrain=std::move(next);objects=std::move(entries);stage=number;sceneTick=0;spinTicks=0;
-    layers.discard();shot={};hover=recovery=0;walking=ducking=rolling=false;rope=-1;grabDelay=0;clearInput();
-}
-const lomax::Art* objectArt(const lomax::Spawn& o){
-    if(o.type==3)return lomax::lift(o,sceneTick)>0?&jumpingEnemy:&hench;
-    if(o.type==35||o.type==33)return &gate;
-    auto it=visuals.find(o.type);
-    return it==visuals.end()?nullptr:&it->second;
-}
-void damage(double from){
-    if(recovery)return;
-    audio.playEffect(5);
-    hero.springRise=false;
-    if(armored && !shot.active){
-        armored=false;hero.vx=hero.x<from?-3:3;hero.vy=-3;hero.grounded=false;hero.boost=0;
-    }else{hero.reset(terrain);armored=true;shot={};}
-    rope=-1;grabDelay=12;hover=spinTicks=0;recovery=65;
-}
-void simulate(int move,int vertical,bool jump,bool held,bool running,bool abilityHeld=false){
-    using namespace lomax;
-    ++sceneTick;
-    if(recovery)--recovery;
-    if(selectQueued){if(charges[1-selected])selected=1-selected;audio.playEffect(9);}
-    if(reserveQueued && !armored && spare){--spare;armored=true;audio.playEffect(8);}
-    if(shotQueued && armored && !shot.active){shot.launch(hero);audio.playEffect(2);}
-    if(useQueued && charges[selected]){
-        --charges[selected];
-        if(selected){hover=70;if(!hero.grounded)hero.vy=std::min(hero.vy,-3.);}
-        else objects.push_back({Bridge,int(hero.x)+(hero.left?-24:24),int(hero.y)-2});
-        audio.playEffect(11);
-    }
-    clearInput();
-    ducking=vertical>0 && hero.grounded && !move && !jump;
-    walking=move && !running && !ducking;
-    rolling=false;
-    if(hero.grounded && running && vertical>0 && move && std::abs(hero.vx)>=2){
-        int x=std::clamp(int(hero.x),0,terrain.width-1);
-        for(int row=std::max(0,int(hero.y)/16-1);row<=std::min(terrain.height/16-1,int(hero.y)/16);++row){
-            auto code=terrain.surfaces[row*(terrain.width/16)+x/16];
-            if((code&0xf0)==0xf0 && (code&8?move<0:move>0) && std::abs(row*16+profile(code,x)-hero.y)<=2)rolling=true;
-        }
-    }
-    if(grabDelay)--grabDelay;
-    if(rope<0 && !grabDelay && vertical<0){
-        for(size_t i=0;i<objects.size();++i){
-            const auto& o=objects[i];
-            if(o.type==24 && std::abs(hero.x-o.x)<17 && hero.y>=o.y && hero.y-32<=o.y+32*o.parameter){
-                rope=int(i);hero.x=o.x;hero.boost=hero.vx=hero.vy=0;hero.grounded=false;break;
-            }
-        }
-    }
-    bool dismount=rope>=0 && jump;
-    if(dismount){rope=-1;grabDelay=14;hero.grounded=true;hero.vx=move*3.;}
-    if(jump && !hero.grounded && !spinTicks){spinTicks=24;audio.playEffect(1);}
-    else if(jump && hero.grounded)audio.playEffect(0);
-    const double previousY=hero.y;
-    if(hover){if(abilityHeld && !hero.grounded)hero.vy=std::min(hero.vy,.3);--hover;}
-    const bool fallingOut=hero.y>terrain.height+57;
-    if(rope>=0){
-        const auto& o=objects[size_t(rope)];
-        hero.y=std::clamp(hero.y+vertical*2.5,double(o.y),double(o.y+32*o.parameter+20));
-        ++hero.ticks;hero.pose=2;
-        if(vertical<0 && hero.y<=o.y){
-            double lip=landing(terrain,hero.x,o.y-80,o.y);
-            if(std::isfinite(lip)){hero.y=lip;hero.grounded=true;rope=-1;grabDelay=16;}
-        }
-    }else hero.step(terrain,ducking?0:move,jump,held,running);
-    if(fallingOut && hero.grounded && hero.y<previousY-32){shot={};armored=true;rope=-1;grabDelay=12;hover=spinTicks=0;recovery=65;}
-    if(shot.step(hero))audio.playEffect(3);
-    if(shot.active && solid(terrain,int(shot.x),int(shot.y)))shot.returning=true;
-    bool advance=false;
-    const Bounds body=ducking?duckArt.bounds:(spinTicks?spinArt.bounds:
-        (hero.grounded?(move?(running?Bounds{-17,-35,16,-4}:walkArt.bounds):Bounds{}):Bounds{-11,-31,11,-4}));
-    for(auto& o:objects){
-        if(o.type==Freed||o.type==Broken){if(++o.timer>=30)o.type=Removed;continue;}
-        auto* a=objectArt(o);if(!a)continue;
-        double y=o.y-lift(o,sceneTick);
-        bool touch=body.hits(hero.x,hero.y,a->bounds,o.x,y);
-        bool hit=shot.active && missile.bounds.hits(shot.x,shot.y,a->bounds,o.x,y);
-        if(enemy(o.type)||o.type==Pot){
-            if(hit || (touch && (spinTicks||rolling))){
-                if(hit)shot.returning=true;
-                if(o.type==Pot){o.type=Pickup;audio.playEffect(7);}
-                else{o.type=Freed;o.y=int(y);audio.playEffect(6);}
-                o.timer=0;
-            }else if(touch && enemy(o.type))damage(o.x);
-        }else if(o.type==Pickup && touch){
-            if(o.parameter==0){if(armored)++spare;else armored=true;}
-            else{unsigned kind=o.parameter==-5?1:0;++charges[kind];if(!charges[selected])selected=kind;}
-            o.type=Removed;audio.playEffect(8);
-        }else if(o.type==Checkpoint && touch){
-            int floor=int(y)-24;
-            if(std::isfinite(landing(terrain,o.x,floor,terrain.height))){
-                hero.spawnX=o.x;hero.spawnY=floor;o.type=ActiveCheckpoint;audio.playEffect(8);
-            }
-        }else if((o.type==Exit||o.type==Finish) && std::abs(hero.x-o.x)<22 && std::abs(hero.y-y)<55)advance=stage<10;
-        else if(hazard(o.type) && touch)damage(o.x);
-        else if(o.type==Spring && touch && hero.vy>=0){
-            hero.springRise=true;hero.grounded=false;hero.vy=-11;hero.boost=0;audio.playEffect(10);
-        }else if(platform(o.type) && hero.vy>=0){
-            double top=y+a->bounds.top;
-            if(hero.x>=o.x+a->bounds.left && hero.x<=o.x+a->bounds.right && previousY<=top+1 && hero.y>=top){
-                hero.y=top;hero.grounded=true;hero.vy=0;
-            }
-        }
-    }
-    if(spinTicks && (--spinTicks==0 || hero.grounded))spinTicks=0;
-    if(advance)loadStage(stage+1);
-}
-
 bool freeCamera=false,jumpQueued=false;
 double cx=0,cy=320;
 enum class Screen {Intro,Title,Options,Game};
@@ -301,6 +170,14 @@ void draw(HWND window,HDC dc) {
     rt->SetTransform(D2D1::Matrix3x2F::Translation(float(-cx),float(-cy))*view);
     rt->DrawBitmap(layers.ground.Get(),nullptr,1,D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
     for(const auto& obj:objects){
+        if(obj.type==32){
+            const auto& waves=visuals.at(32);const auto& frames=waves.clips[0];
+            for(int x=int(cx)/32*32-32;x<cx+viewWidth()+32;x+=32){
+                rt->SetTransform(D2D1::Matrix3x2F::Translation(float(x-cx),float(obj.y-cy))*view);
+                for(const auto& part:frames[(sceneTick/6+x/32+64)%frames.size()])layers.sprite(part,waves);
+            }
+            continue;
+        }
         auto* atlas=objectArt(obj);
         if(!atlas || obj.x<cx-160 || obj.x>cx+viewWidth()+160)continue;
         const auto& poses=atlas->clips[0];
@@ -312,8 +189,13 @@ void draw(HWND window,HDC dc) {
             }
             continue;
         }
-        unsigned tick=obj.type==lomax::Freed?obj.timer:sceneTick+obj.x;
+        unsigned tick=(obj.type==lomax::Freed||obj.type==lomax::Blast)?obj.timer:sceneTick+obj.x;
         for(const auto& p:poses[(tick/6)%poses.size()])layers.sprite(p,*atlas);
+    }
+    if(stage==10 && boss.health>2 && boss.launched){
+        const auto& bomb=visuals.at(lomax::AirMissile);
+        rt->SetTransform(D2D1::Matrix3x2F::Translation(float(boss.x-cx),float(boss.y-cy))*view);
+        for(const auto& p:bomb.clips[0][(sceneTick/5)%bomb.clips[0].size()])layers.sprite(p,bomb);
     }
     if(shot.active){
         rt->SetTransform(D2D1::Matrix3x2F::Translation(float(shot.x-cx),float(shot.y-cy))*view);
@@ -340,6 +222,8 @@ void draw(HWND window,HDC dc) {
         DrawTextW(dc,text,-1,&menu,DT_CENTER|DT_TOP|DT_NOPREFIX);return;
     }
     std::wstring status=L"Mapa "+std::to_wstring(stage+1)+L"   Casco "+(armored?(shot.active?L"en vuelo":L"equipado"):L"perdido")+L"   Reserva "+std::to_wstring(spare)+L"   "+abilityName()+L" "+std::to_wstring(charges[selected]);
+    if(stage==10)status=boss.won?L"Mundo medieval completado | Enter / Options: titulo":
+        L"Dirigible  "+std::to_wstring(boss.health)+L"/4";
     TextOutW(dc,left+4,top+2,status.c_str(),int(status.size()));
     if(paused||helpVisible){
         RECT box{left+8,top+8,std::min(left+dw,left+570),std::min(top+dh,top+180)};
@@ -368,6 +252,7 @@ LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         return 0;
     }
     if(msg==WM_KEYDOWN && !(lp&(1LL<<30))){
+        if(boss.won && wp==VK_RETURN){freshGame();screen=Screen::Title;return 0;}
         if(wp==VK_F11){toggleFullscreen(w);return 0;}
         if(screen!=Screen::Game){frontButton(wp==VK_RETURN,wp==VK_TAB,wp==VK_SPACE);return 0;}
         if(wp==VK_F1 || wp==VK_RETURN){
@@ -408,27 +293,10 @@ int launch(HINSTANCE app) {
         return world;
     };
     medieval=readWorld(13742,1310488);
+    loadActors(readWorld(13183,1003820));
     auto colors=lomax::stageColors(medieval);
-    hench=lomax::stageActor(medieval,3,"YATS",colors);
-    jumpingEnemy=lomax::stageActor(medieval,3,"PMUJ",colors);
-    gate=lomax::stageActor(medieval,35,"TIXE",colors);
-    decoration=lomax::stageActor(medieval,7,"ARAP",colors);
     trees=lomax::decodeLayer(medieval,11,&colors);
     towers=lomax::decodeLayer(medieval,12,&colors);
-
-    auto common=readWorld(13183,1003820);
-    art=lomax::stageActor(common,0,"1ATS",lomax::stageColors(common));
-    art.clips[1]=lomax::stageActor(common,0," NUR",lomax::stageColors(common)).clips[0];
-    art.clips[2]=lomax::stageActor(common,0,"1PMJ",lomax::stageColors(common)).clips[0];spinArt=lomax::stageActor(common,0,"NIPS",lomax::stageColors(common));
-    auto commonColors=lomax::stageColors(common);
-    auto sourceArt=[&](unsigned id,const char* seq){return lomax::stageActor(common,id,seq,commonColors);};
-    missile=sourceArt(1,"SNIE");duckArt=sourceArt(0,"KCUD");walkArt=sourceArt(0,"KLAW");
-    rollArt=sourceArt(0,"54UR");climbArt=sourceArt(0,"MILC");
-    visuals[lomax::Freed]=sourceArt(4,"POLP");visuals[lomax::Pot]=sourceArt(3,"YALC");
-    visuals[lomax::Pickup]=sourceArt(2,"MLEH");visuals[lomax::Bridge]=sourceArt(0,"2IUB");
-    for(auto entry:std::map<unsigned,std::string>{{24,"EPOR"},{17," DAP"},{34,"SNIE"},{49,"YATS"},{44,"HSIF"},{29," SIV"},{37,"HCUO"},{38,"HCUO"},{39,"HCUO"},{56,"HCUO"},{57,"HCUO"},{58,"HCUO"},{23,"NIAM"},{47,"NIAM"},{48,"NIAM"},{26,"EERT"},{27,"EERT"},{28,"EERT"}})
-        visuals[entry.first]=lomax::stageActor(medieval,entry.first,entry.second,colors);
-    visuals[lomax::ActiveCheckpoint]=lomax::stageActor(medieval,34,"IEWZ",colors);
     loadStage(0);
     auto title=readWorld(14382,353848);titleLogo=lomax::stageActor(title,13,"OGOL",lomax::stageColors(title));
     clouds=lomax::stageActor(medieval,0,"ARAP",colors);
@@ -478,6 +346,7 @@ int launch(HINSTANCE app) {
                 }
                 InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);continue;
             }
+            if(boss.won && pad.pause){freshGame();screen=Screen::Title;continue;}
             if(pad.pause){paused=!paused;audio.pause(mute||paused||helpVisible);jumpQueued=false;clearInput();}
             if(!helpVisible && !paused && !freeCamera){
                 jumpQueued|=pad.press;shotQueued|=pad.shoot;useQueued|=pad.action;
@@ -503,6 +372,10 @@ int launch(HINSTANCE app) {
         if(!IsIconic(win)){InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);}
     }
 }
+}
+namespace lomax_game {
+void playEffect(unsigned id){audio.playEffect(id);}
+void discardScene(){layers.discard();}
 }
 int WINAPI WinMain(HINSTANCE app,HINSTANCE,LPSTR,int) {
     SetProcessDPIAware();
