@@ -1,6 +1,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <commdlg.h>
+#include <shellapi.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include "audio.hpp"
 #include "disc.hpp"
 #include "front.hpp"
+#include "boot_art.hpp"
 
 namespace {
 using namespace lomax_game;
@@ -26,7 +28,7 @@ lomax::Map trees,towers;
 Gamepad pad;
 Audio audio;
 Layers layers;
-bool resetClock=false,confirming=false;
+bool resetClock=false,confirming=false,gameClosed=false;
 bool helpVisible=false,paused=false;
 bool key(int k){return (GetAsyncKeyState(k)&0x8000)!=0;}
 bool freeCamera=false,jumpQueued=false;
@@ -35,6 +37,7 @@ enum class Screen {Intro,Title,Options,Game};
 Screen screen=Screen::Title;
 bool showIntro=true,fullscreen=false,mute=false;
 int introTick=0,demoTick=0;
+constexpr int cardTicks=120,bootCards=2;
 std::vector<lomax::Map> cards;
 lomax::Art titleLogo,clouds;
 WINDOWPLACEMENT previousWindow{sizeof(WINDOWPLACEMENT)};
@@ -78,8 +81,15 @@ void freshGame(){
     loadStage(0);spare=selected=charges[0]=charges[1]=0;armored=true;
     clearInput();jumpQueued=freeCamera=helpVisible=paused=false;cx=0;cy=std::max(0.,hero.y-168);
 }
+void advanceIntro(bool skip){
+    if(skip)introTick=(introTick/cardTicks+1)*cardTicks;
+    else ++introTick;
+    if(introTick>=(int(cards.size())+bootCards)*cardTicks){
+        screen=Screen::Title;demoTick=0;audio.pause(mute);
+    }
+}
 void frontButton(bool start,bool select,bool action){
-    if(screen==Screen::Intro){if(start||select){screen=Screen::Title;demoTick=0;}return;}
+    if(screen==Screen::Intro){if(start||action)advanceIntro(true);return;}
     if(screen==Screen::Options){
         if(start||select){screen=Screen::Title;return;}
         if(action){mute=!mute;audio.pause(mute);}
@@ -101,33 +111,8 @@ void populate(HWND dialog,int id,std::initializer_list<const wchar_t*> choices,i
     for(auto item:choices) SendDlgItemMessageW(dialog,id,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(item));
     SendDlgItemMessageW(dialog,id,CB_SETCURSEL,selected,0);
 }
-INT_PTR CALLBACK settings(HWND dialog,UINT msg,WPARAM wp,LPARAM) {
-    if(msg==WM_INITDIALOG) {
-        DWORD saved=1,bytes=sizeof(saved);
-        RegGetValueW(HKEY_CURRENT_USER,L"Software\\LomaxNative",L"MostrarPresentacion",RRF_RT_REG_DWORD,nullptr,&saved,&bytes);
-        CheckDlgButton(dialog,106,saved?BST_CHECKED:BST_UNCHECKED);
-        SetTimer(dialog,1,50,nullptr);
-        populate(dialog,101,{L"20 FPS",L"30 FPS",L"60 FPS",L"90 FPS",L"120 FPS",L"144 FPS",L"240 FPS"},2);
-        populate(dialog,102,{L"Ventana",L"Sin bordes",L"Pantalla completa"},0);
-        populate(dialog,103,{L"Base del visor (320 x 240)",L"720p",L"1080p",L"1440p",L"2K DCI (2048 x 1080)",L"4K UHD",L"5K",L"8K UHD"},1);
-        populate(dialog,104,{L"4:3",L"16:9",L"16:10",L"21:9",L"32:9"},0);
-        return TRUE;
-    }
-    if(msg==WM_TIMER){
-        pad.pump();SetDlgItemTextW(dialog,105,pad.status().c_str());return TRUE;
-    }
-    if(msg==WM_COMMAND && (LOWORD(wp)==IDOK || LOWORD(wp)==IDCANCEL)) {
-        auto selected=[dialog](int id){return int(SendDlgItemMessageW(dialog,id,CB_GETCURSEL,0,0));};
-        if(LOWORD(wp)==IDOK){
-            showIntro=IsDlgButtonChecked(dialog,106)==BST_CHECKED;DWORD saved=showIntro;
-            RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\LomaxNative",L"MostrarPresentacion",REG_DWORD,&saved,sizeof(saved));
-        }
-        fps=frameRates[selected(101)];mode=selected(102);res=selected(103);aspect=selected(104);
-        EndDialog(dialog,LOWORD(wp));return TRUE;
-    }
-    if(msg==WM_CLOSE){EndDialog(dialog,IDCANCEL);return TRUE;}
-    return FALSE;
-}
+#include "launcher.hpp"
+#include "boot_draw.hpp"
 int viewWidth(){return int(std::round(240*aspects[aspect]));}
 void draw(HWND window,HDC dc) {
     RECT rect{};GetClientRect(window,&rect);
@@ -135,7 +120,9 @@ void draw(HWND window,HDC dc) {
     if(w<=0||h<=0)return;
     if(screen==Screen::Intro){
         FillRect(dc,&rect,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-        const auto& card=cards[std::min<size_t>(introTick/120,cards.size()-1)];
+        int page=introTick/cardTicks;
+        if(page<bootCards){bootScreen(dc,w,h,page==0,introTick%cardTicks);return;}
+        const auto& card=cards.at(page-bootCards);
         int dw=std::min(w,h*4/3),dh=dw*3/4;
         BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=card.width;
         info.bmiHeader.biHeight=-card.height;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
@@ -248,7 +235,7 @@ LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         confirming=true;jumpQueued=false;audio.pause(true);
         int choice=MessageBoxW(w,L"¿Quieres salir del juego?",L"Lomax",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2);
         pad.pump();confirming=false;resetClock=true;
-        if(choice==IDYES)DestroyWindow(w);else audio.pause(mute||helpVisible||paused);
+        if(choice==IDYES)DestroyWindow(w);else audio.pause(mute||helpVisible||paused||screen==Screen::Intro);
         return 0;
     }
     if(msg==WM_KEYDOWN && !(lp&(1LL<<30))){
@@ -270,13 +257,15 @@ LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         }
     }
     if(msg==WM_KILLFOCUS)jumpQueued=false;
-    if(msg==WM_DESTROY){PostQuitMessage(0);return 0;}
+    if(msg==WM_DESTROY){gameClosed=true;PostQuitMessage(0);return 0;}
     return DefWindowProcW(w,msg,wp,lp);
 }
 int launch(HINSTANCE app) {
     pad.start();
-    if(DialogBoxParamW(app,MAKEINTRESOURCEW(1),nullptr,settings,0)!=IDOK)return 0;
-    auto folder=lomax::chooseDiscFolder();if(folder.empty())return 0;
+    int argc=0;auto argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+    bool play=argv && argc==2 && std::wstring(argv[1])==L"--play";if(argv)LocalFree(argv);
+    if(!play)return int(DialogBoxParamW(app,MAKEINTRESOURCEW(1),nullptr,settings,0));
+    loadOptions();auto folder=discFolder();
     auto cd=lomax::openDisc(folder);
     const auto& source=cd.files[0];
     std::ifstream disc(source,std::ios::binary);disc.exceptions(std::ios::failbit|std::ios::badbit);
@@ -301,6 +290,7 @@ int launch(HINSTANCE app) {
     auto title=readWorld(14382,353848);titleLogo=lomax::stageActor(title,13,"OGOL",lomax::stageColors(title));
     clouds=lomax::stageActor(medieval,0,"ARAP",colors);
     if(showIntro){
+        bootLogo=lomax::bootFaces(readWorld(5,0x3278));
         cards.push_back(lomax::warningScreen(readWorld(15629,327700)));
         auto logos=readWorld(13119,129800);
         for(unsigned i=0;i<5;++i)cards.push_back(lomax::decodeLayer(logos,i));
@@ -308,6 +298,7 @@ int launch(HINSTANCE app) {
     }
     auto sounds=readWorld(24,294984);
     audio.start(cd.files[1],sounds);
+    if(showIntro)audio.pause(true);
     WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=app;wc.lpszClassName=L"LomaxTerrain";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
     if(!RegisterClassW(&wc))throw std::runtime_error("Error al registrar la ventana.");
     fullscreen=mode!=0;
@@ -318,27 +309,28 @@ int launch(HINSTANCE app) {
     else {r.right=GetSystemMetrics(SM_CXSCREEN);r.bottom=GetSystemMetrics(SM_CYSCREEN);}
     HWND win=CreateWindowW(wc.lpszClassName,L"Lomax - terreno medieval | F1: controles",style,mode?0:CW_USEDEFAULT,mode?0:CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,app,nullptr);
     if(!win)throw std::runtime_error("Error al crear la ventana.");
-    ShowWindow(win,SW_SHOW);
+    ShowWindow(win,SW_SHOW);SetForegroundWindow(win);SetFocus(win);
     using Clock=std::chrono::steady_clock;
     auto prev=Clock::now(), next=prev;
     double accumulator=0;
     for(;;) {
         MSG m;
         while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)){if(m.message==WM_QUIT)return 0;TranslateMessage(&m);DispatchMessageW(&m);}
+        if(gameClosed)return 0;
         auto now=Clock::now();
         if(resetClock){prev=next=now;accumulator=0;resetClock=false;}
         if(now<next){MsgWaitForMultipleObjects(0,nullptr,FALSE,DWORD(std::ceil(std::chrono::duration<double,std::milli>(next-now).count())),QS_ALLINPUT);continue;}
         double dt=std::min(0.1,std::chrono::duration<double>(now-prev).count());prev=now;
         next+=std::chrono::nanoseconds(1000000000/fps);if(next<now)next=now;
         if(GetForegroundWindow()==win){
-            pad.pump();
+            pad.pump();if(gameClosed)return 0;
             if(screen!=Screen::Game){
                 frontButton(pad.pause,pad.select,pad.press);
                 if(screen!=Screen::Game){
                     accumulator+=dt;
                     while(accumulator>=1./50){
                         accumulator-=1./50;
-                        if(screen==Screen::Intro && ++introTick>=int(cards.size())*120)screen=Screen::Title;
+                        if(screen==Screen::Intro)advanceIntro(false);
                         if(screen==Screen::Title)demoStep();
                     }
                     cx=std::clamp(hero.x-viewWidth()/2,0.,double(std::max(0,terrain.width-viewWidth())));

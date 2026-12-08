@@ -1,24 +1,26 @@
 #include <windows.h>
-1 DIALOGEX 0,0,267,238
-STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Lomax - movimiento experimental PAL"
+#pragma code_page(65001)
+1 DIALOGEX 0,0,294,274
+STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "The Adventures of Lomax"
 FONT 9,"Segoe UI"
 BEGIN
- LTEXT "Frecuencia objetivo",-1,10,13,84,10
- COMBOBOX 101,99,10,123,125,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
- LTEXT "Modo de pantalla",-1,10,34,84,10
- COMBOBOX 102,99,31,123,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
- LTEXT "Resolucion",-1,10,55,84,10
- COMBOBOX 103,99,52,123,140,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
- LTEXT "Campo de vision",-1,10,76,84,10
- COMBOBOX 104,99,73,123,100,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
- LTEXT "Mover: A/D o flechas | cruceta. Correr: Shift | R1",-1,10,95,248,10
- LTEXT "Salto: K o Espacio | Cruz. Repetir en el aire: giro.",-1,10,107,248,10
- LTEXT "Lanzar casco: J | Circulo. Habilidad: L | Cuadrado.",-1,10,119,248,10
- LTEXT "Reserva: I | Triangulo. Elegir habilidad: Tab | Create.",-1,10,131,248,10
- LTEXT "Pausa: Enter | Options. Ayuda: F1. Esc: confirmar salida.",-1,10,143,248,10
- GROUPBOX "Prueba del mando", -1,8,159,250,29
- LTEXT "Esperando...",105,15,171,235,12
- CONTROL "Mostrar presentacion antes del titulo",106,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,193,242,12
- DEFPUSHBUTTON "Carpeta del disco...",IDOK,168,214,89,15
+ LTEXT "Frecuencia", -1,13,49,108,11
+ COMBOBOX 101,127,46,153,125,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+ LTEXT "Modo de pantalla",-1,13,67,108,11
+ COMBOBOX 102,127,64,153,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+ LTEXT "Resolución",-1,13,85,108,11
+ COMBOBOX 103,127,82,153,140,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+ LTEXT "Proporción",-1,13,103,108,11
+ COMBOBOX 104,127,100,153,100,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+ CONTROL "Mostrar introducción",106,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,122,260,13
+ LTEXT "Mover: A/D o flechas | cruceta. Correr: Shift | R1.",-1,13,143,273,10
+ LTEXT "Salto: K o Espacio | Cruz. Casco: J | Círculo.",-1,13,155,273,10
+ LTEXT "Habilidad: L | Cuadrado. Reserva: I | Triángulo.",-1,13,167,273,10
+ LTEXT "Pausa: Enter | Options. Selección: Tab | Create.",-1,13,179,273,10
+ LTEXT "F1: ayuda. F11: pantalla completa. Esc: salir.",-1,13,191,273,10
+ LTEXT "Esperando mando…",105,13,207,268,12
+ LTEXT "",107,13,224,269,11,SS_PATHELLIPSIS
+ PUSHBUTTON "Cambiar carpeta…",108,13,246,87,18
+ DEFPUSHBUTTON "Jugar",IDOK,197,244,84,21
 END

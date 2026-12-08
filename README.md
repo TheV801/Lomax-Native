@@ -18,7 +18,9 @@ LomaxReplay.exe "D:\Lomax PAL" medieval.inputs
 
 ## Presentación y pantalla completa
 
-La casilla del lanzador recuerda si mostrar el aviso PAL, los logotipos y las pantallas de carga del disco. Al omitir la presentación se entra directamente al título. El logotipo procede de TITLEXXX.WLD. El fondo ejecuta una demostración del primer mapa. Enter u Options inicia una partida nueva. Tab o Create abre las opciones de audio y Cruz o Espacio alterna el sonido. Durante una partida, Options pausa y Create selecciona la habilidad.
+Al pulsar Jugar, el launcher guarda los FPS, el modo de pantalla, la resolución, la proporción, la casilla de introducción y la carpeta del disco para el siguiente inicio. Se minimiza durante la partida y se restaura al salir. Puedes cambiar el disco con Cambiar carpeta.
+
+Con la introducción activada, Cruz u Options (Espacio o Enter en teclado) avanza exactamente una pantalla por pulsación. Primero aparece una recreación gráfica de Sony Computer Entertainment y luego el modelo de PlayStation leído del área de sistema de tu disco. Estas pantallas son silenciosas. Les siguen el aviso PAL y las pantallas del juego. Al omitir la presentación se entra directamente al título. El logotipo procede de TITLEXXX.WLD. El fondo ejecuta una demostración del primer mapa. Enter u Options inicia una partida nueva. Tab o Create abre las opciones de audio y Cruz o Espacio alterna el sonido. Durante una partida, Options pausa y Create selecciona la habilidad.
 
 F11 alterna ventana y pantalla completa desde el título, la presentación o el juego. En pantalla completa se ocupa el monitor conservando la proporción elegida. Si el modo exclusivo solicitado está disponible, se usa la resolución seleccionada. En caso contrario se usa una ventana sin bordes con la resolución del escritorio.
 
@@ -52,7 +54,7 @@ Direct2D compone las texturas y animaciones directamente en el destino de Window
 
 ## Abrir la demo
 
-Descargar el ZIP de la vista previa en Releases, descomprimirlo y abrir LomaxTerrain.exe. Elegir las opciones y seleccionar la carpeta que contiene el CUE y sus 25 BIN descomprimidos. El programa valida nombres referenciados, tamaños, orden, modos e índices de inicio. Esc y la X de la ventana preguntan si se desea salir. La opción predeterminada permite continuar. LomaxImport.exe es una herramienta opcional para extraer los diez contenedores WLD. El visor no requiere esa extracción.
+Descargar el ZIP de la vista previa en Releases, descomprimirlo y abrir LomaxTerrain.exe. Pulsar Jugar y seleccionar la carpeta que contiene el CUE y sus 25 BIN descomprimidos. El programa valida nombres referenciados, tamaños, orden, modos e índices de inicio. Esc y la X de la ventana preguntan si se desea salir. La opción predeterminada permite continuar. LomaxImport.exe es una herramienta opcional para extraer los diez contenedores WLD. El visor no requiere esa extracción.
 
 El primer terreno mide 3168 × 640 píxeles. La cámara conserva 240 píxeles verticales y amplía el campo horizontal de 320 píxeles en 4:3 hasta 853 en 32:9. Las bandas conservan la proporción elegida. La frecuencia elegida es un objetivo de presentación del visor. El monitor y el compositor pueden limitar la frecuencia efectiva. El ajuste base de 320 × 240 es una decisión del prototipo. La opción 2K corresponde a 2048 × 1080. En ventana y sin bordes, la resolución elegida limita el área de dibujo. En pantalla completa se solicita el modo al monitor.
 

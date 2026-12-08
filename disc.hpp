@@ -56,7 +56,7 @@ inline Disc openDisc(const fs::path& folder){
     return out;
 }
 #ifdef _WIN32
-inline fs::path chooseDiscFolder(){
+inline fs::path chooseDiscFolder(HWND owner=nullptr){
     HRESULT init=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     IFileOpenDialog* dlg=nullptr;
     auto hr=CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&dlg));
@@ -65,7 +65,7 @@ inline fs::path chooseDiscFolder(){
         DWORD options=0;hr=dlg->GetOptions(&options);
         if(SUCCEEDED(hr))hr=dlg->SetOptions(options|FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM|FOS_PATHMUSTEXIST);
         dlg->SetTitle(L"Selecciona la carpeta del disco europeo (CUE y 25 BIN)");
-        if(SUCCEEDED(hr))hr=dlg->Show(nullptr);
+        if(SUCCEEDED(hr))hr=dlg->Show(owner);
         IShellItem* item=nullptr;
         if(SUCCEEDED(hr))hr=dlg->GetResult(&item);
         if(item){PWSTR path=nullptr;hr=item->GetDisplayName(SIGDN_FILESYSPATH,&path);

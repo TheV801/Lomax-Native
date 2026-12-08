@@ -18,7 +18,7 @@ jobs:
           cmake -S . -B build -A x64
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build --config Release --parallel 4
-      - name: Probar el salto en Windows
+      - name: Probar movimiento y entrada de dos mandos
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Empaquetar y publicar vista previa
         shell: pwsh
@@ -27,4 +27,4 @@ jobs:
         run: |
           $tag = "preview-$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT"
           Compress-Archive -Path build/Release/LomaxTerrain.exe,build/Release/LomaxImport.exe,build/Release/LomaxReplay.exe,tests/medieval.inputs,build/SDL-LICENSE.txt,README.md -DestinationPath Lomax-Movimiento-Windows-x64.zip
-          gh release create $tag Lomax-Movimiento-Windows-x64.zip --target $env:GITHUB_SHA --prerelease --title "Lomax medieval para Windows x64 ($tag)" --notes "Versión de desarrollo: carpeta CUE + 25 BIN, Direct2D, confirmación de salida, música y sonidos del disco, mecanismos medievales, dirigible y prueba reproducible del mapa 2 hasta la victoria. Otros mundos pendientes."
+          gh release create $tag Lomax-Movimiento-Windows-x64.zip --target $env:GITHUB_SHA --prerelease --title "Lomax medieval para Windows x64 ($tag)" --notes "Launcher con preferencias guardadas y retorno al cerrar el juego. Entrada de varios mandos y presentación de Sony y PlayStation, saltable pantalla por pantalla. Requiere la carpeta PAL con CUE y 25 BIN."
