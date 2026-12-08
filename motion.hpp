@@ -34,13 +34,24 @@ inline void buildRock(Map& m){
         int top=y+profile(code,x);
         for(int py=top;py<m.height && m.rgb[py*m.width+x]!=0xff000000u;++py)m.rock[py*m.width+x]=1;
     }
+    // Thin hanging decorations below ledges share the foreground palette.
+    // They must not seal a traversable passage under an overhead platform.
+    for(int y=0;y<m.height;++y){
+        int x=0;
+        while(x<m.width){
+            int begin=x;
+            while(x<m.width && m.rock[y*m.width+x])++x;
+            if(x-begin<8)std::fill(m.rock.begin()+y*m.width+begin,m.rock.begin()+y*m.width+x,0);
+            while(x<m.width && !m.rock[y*m.width+x])++x;
+        }
+    }
 }
 inline bool solid(const Map& m,int x,int y){
     return x>=0 && y>=0 && x<m.width && y<m.height && !m.rock.empty() && m.rock[y*m.width+x];
 }
 struct Hero{
     double x=64,y=0,vx=0,vy=0,boost=0;
-    bool grounded=false,left=false;
+    bool grounded=false,left=false,springRise=false;
     unsigned ticks=0;
     int pose=0;
     int spawnX=64,spawnY=0;
@@ -63,10 +74,10 @@ struct Hero{
             bool wall=false;
             for(int py=int(y)-height+2;py<int(y)-(grounded?9:2);++py)
                 if(solid(m,edge,py)){wall=true;break;}
-            if(wall){nextX=edge-sign*(half+1);vx=0;break;}
+            if(wall && !springRise){nextX=edge-sign*(half+1);vx=0;break;}
         }
         x=nextX;
-        if(pressed && grounded){grounded=false;vy=-4;boost=38912./65536;}
+        if(pressed && grounded){springRise=false;grounded=false;vy=-4;boost=38912./65536;}
         else if(!held)boost=0;
         else if(!grounded && boost>0){boost=std::max(0.,boost-.03125);vy-=boost;}
         if(grounded){
@@ -78,12 +89,13 @@ struct Hero{
             vy=std::min(6.,vy+.375);
             double next=y+vy;
             if(vy<0){
-                for(int py=int(std::floor(y))-height-1;py>=int(std::floor(next))-height;--py){
+                for(int py=int(std::floor(y))-height-1;!springRise && py>=int(std::floor(next))-height;--py){
                     bool hit=false;
                     for(int px=int(x)-half;px<=int(x)+half;++px)if(solid(m,px,py)){hit=true;break;}
                     if(hit){next=py+1+height;vy=0;boost=0;break;}
                 }
             }else{
+                springRise=false;
                 double floor=landing(m,x,y,next);
                 if(std::isfinite(floor)){next=floor;vy=0;grounded=true;boost=0;}
             }
