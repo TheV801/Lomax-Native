@@ -50,7 +50,10 @@ inline Art stageActor(const Bytes& world,unsigned actor,const std::string& seque
                 Pose pose;
                 for(size_t r=pos+20;r+8<=pos+len;r+=8){
                     unsigned frame=script[r+1];
-                    if(!frame||!banks.count(script[r]))continue;
+                    if(!frame||!banks.count(script[r])){
+                        if((script[r+6]&128) && !pose.empty()){out.clips[0].push_back(std::move(pose));pose={};}
+                        continue;
+                    }
                     const auto& b=banks.at(script[r]);unsigned fmt=le16(&b[6]);
                     if(frame>le16(&b[4]))throw std::runtime_error("Fotograma ausente.");
                     size_t at=12;bool packed=fmt&0x8000;
@@ -60,8 +63,10 @@ inline Art stageActor(const Bytes& world,unsigned actor,const std::string& seque
                         size_t stride=packed?(w+1)/2:w,bytes=stride*h;
                         if(bytes>b.size()-at-8)throw std::runtime_error("Sprite de mapa truncado.");
                         if(f==frame){
-                            Piece p{int(std::int16_t(le16(&script[r+2])))+int(le16(&b[at+4])),
-                                int(std::int16_t(le16(&script[r+4])))+int(le16(&b[at+6])),w,h,Bytes(size_t(w)*h)};
+                            // Pose coordinates already place the cropped image. The bank's
+                            // crop origin belongs to its source canvas, not the world.
+                            Piece p{int(std::int16_t(le16(&script[r+2]))),
+                                int(std::int16_t(le16(&script[r+4]))),w,h,Bytes(size_t(w)*h)};
                             for(int y=0;y<h;++y)for(int x=0;x<w;++x){
                                 auto raw=b[at+8+y*stride+(packed?x/2:x)];
                                 p.pixels[y*w+x]=packed?((raw>>(4*(x%2)))&15):raw;

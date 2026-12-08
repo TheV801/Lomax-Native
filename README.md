@@ -38,7 +38,7 @@ La consulta del terreno en 0x80019AC0 usa los bits de forma y orientación de ca
 
 ## Fondos y color
 
-Direct2D compone las texturas y animaciones directamente en el destino de Windows. Se mantienen los píxeles del arte original y las coordenadas fraccionarias de cámara y personaje hasta el dibujado final. La demo dibuja la capa de nubes del disco, una capa de torres y una de árboles de MEDIEVAL.WLD y las compone con el terreno y el actor de paralaje presente en los datos del mapa. Cada tesela selecciona su propia paleta y orientación. El índice transparente deja ver la capa inferior incluso junto a píxeles negros opacos. Las velocidades de paralaje, la colocación de las capas y el color del cielo son provisionales. No se ha comprobado toda la composición contra una captura PAL.
+Direct2D compone las texturas y animaciones directamente en el destino de Windows. Se mantienen los píxeles del arte original y las coordenadas fraccionarias de cámara y personaje hasta el dibujado final. La demo dibuja la capa de nubes del disco, una capa de torres y una de árboles de MEDIEVAL.WLD y las compone con el terreno y el actor de paralaje presente en los datos del mapa. Cada tesela selecciona su propia paleta y orientación. Los sprites usan la paleta y las coordenadas de cada pieza en la secuencia de animación. Esto corrige el desplazamiento que producía sumar por segunda vez el recorte del banco, visible en los pies de los enemigos y en las explosiones. El índice transparente deja ver la capa inferior incluso junto a píxeles negros opacos. Las velocidades de paralaje, la colocación de las capas y el color del cielo son provisionales. No se ha comprobado toda la composición contra una captura PAL.
 
 ## Abrir la demo
 
