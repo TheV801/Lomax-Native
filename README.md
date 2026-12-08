@@ -1,6 +1,6 @@
 # Lomax Native · vista previa del terreno medieval
 
-Proyecto experimental para Windows x64. El visor nativo lee el primer mapa de MEDIEVAL.WLD directamente del disco del usuario. Permite recorrer el terreno con las flechas. Faltan el personaje, las colisiones, el fondo, el audio, los enemigos y la progresión. Los atributos individuales de las teselas quedan pendientes de verificación.
+Proyecto experimental para Windows x64. El visor nativo lee el primer mapa de MEDIEVAL.WLD directamente del disco del usuario. Permite recorrer el terreno con las flechas. Faltan el personaje, las colisiones, el fondo, el audio, los enemigos y la progresión. El importador separa los índices de terreno de los atributos de mapa. Su significado para las colisiones sigue pendiente de verificación.
 
 ## Abrir el visor
 
@@ -33,3 +33,5 @@ Los dos ejecutables quedan en build/Release. La compilación de Windows se autom
 ## Formato leído
 
 El importador lee 2048 bytes desde el desplazamiento 24 de cada sector físico de 2352 bytes. El visor localiza los bloques HEAD, TTAB, MAP y CELL en MEDIEVAL.WLD. Resuelve las cuatro teselas de cada bloque de terreno en orden de columna, toma sus píxeles de las celdas de 8 × 8 y aplica la paleta del mapa. Se verificó la salida píxel a píxel contra una segunda implementación en Linux.
+
+Los bloques MAP de referencia tienen dos planos consecutivos: un índice de 16 bits big-endian por bloque de 16 × 16 píxeles, luego un byte de atributos por bloque. El contenedor puede rellenar hasta tres bytes al final. La estructura se comprobó en 109 mapas de los diez contenedores de SLES-00451. El visor no interpreta ese byte como colisión: todavía no se ha verificado qué representa cada valor.

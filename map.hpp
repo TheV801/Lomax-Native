@@ -16,6 +16,26 @@ struct Map {
 inline unsigned be16(const unsigned char* p) { return unsigned(p[0]) * 256 + p[1]; }
 inline std::uint32_t be32(const unsigned char* p) { return (std::uint32_t(be16(p)) << 16) + be16(p+2); }
 
+struct MapData {
+    unsigned columns; // 16x16 blocks, not the 8x8 render tiles.
+    unsigned rows;
+    std::vector<std::uint16_t> blocks;
+    Bytes attributes; // Raw second plane; semantics not yet verified.
+};
+
+inline MapData decodeMap(unsigned w, unsigned h, const Bytes& layout) {
+    if (!w || !h || (w%2) || (h%2)) throw std::runtime_error("Dimensiones MAP invalidas.");
+    const std::size_t columns=w/2, rows=h/2;
+    if (columns>layout.size()/3/rows) throw std::runtime_error("Datos MAP truncados.");
+    const auto count=columns*rows;
+    if (layout.size()-count*3>3) throw std::runtime_error("Tamano MAP inesperado.");
+    MapData decoded{w/2, h/2, {}, {}};
+    decoded.blocks.resize(count);
+    for(std::size_t i=0;i<count;++i) decoded.blocks[i]=static_cast<std::uint16_t>(be16(&layout[i*2]));
+    decoded.attributes.assign(layout.begin()+count*2,layout.begin()+count*3);
+    return decoded;
+}
+
 inline Map firstTerrain(const Bytes& world) {
     Bytes head, table, layout, cells;
     for (std::size_t i=0; i<world.size();) {
@@ -35,8 +55,9 @@ inline Map firstTerrain(const Bytes& world) {
     }
     if (head.size()<1032) throw std::runtime_error("Falta la paleta.");
     unsigned w=be32(head.data()), h=be32(head.data()+4);
-    if (w!=396 || h!=80 || layout.size()<w*h/2 || table.size()%16 || cells.size()%64)
+    if (w!=396 || h!=80 || table.size()%16 || cells.size()%64)
         throw std::runtime_error("Mapa medieval no reconocido.");
+    auto decoded=decodeMap(w,h,layout);
     Map map{int(w*8), int(h*8),Bytes(w*h*64), {}};
     for (unsigned i=0;i<256;++i) {
         const auto* p=&head[520+2*i];
@@ -46,7 +67,7 @@ inline Map firstTerrain(const Bytes& world) {
     }
     map.palette[0]=0; // Empty terrain; background layers are still under study.
     for (unsigned ty=0;ty<h;++ty) for (unsigned tx=0;tx<w;++tx) {
-        unsigned block=be16(&layout[2*((ty/2)*(w/2)+tx/2)]);
+        unsigned block=decoded.blocks[(ty/2)*decoded.columns+tx/2];
         if (block>=table.size()/16) throw std::runtime_error("Indice TTAB incorrecto.");
         unsigned tile=be16(&table[block*16+4*((tx%2)*2+ty%2)]);
         if (tile>=cells.size()/64) throw std::runtime_error("Indice CELL incorrecto.");

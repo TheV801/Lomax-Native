@@ -18,7 +18,7 @@ void append(Bytes& w, std::uint32_t tag, const Bytes& b){
 void check(bool ok,const char* msg){if(!ok)throw std::runtime_error(msg);}
 int main(){
     try{
-        Bytes head(1032), table(16), layout(396*80/2), cells(4*64), world;
+        Bytes head(1032), table(16), layout((396/2)*(80/2)*3), cells(4*64), world;
         put32(head,0,396); put32(head,4,80);
         head[522]=31;  // Fully red, 15-bit little endian.
         head[525]=124; // Fully blue.
@@ -26,6 +26,19 @@ int main(){
             put16(table,4*i,i);
             for(unsigned j=0;j<64;++j)cells[i*64+j]=(i+j)%4;
         }
+        const auto blocks=(396/2)*(80/2);
+        layout[blocks*2]=200;
+        layout[blocks*3-1]=225;
+        auto raw=lomax::decodeMap(396,80,layout);
+        check(raw.columns==198 && raw.rows==40,"block grid");
+        check(raw.blocks.front()==0 && raw.blocks.back()==0,"block plane");
+        check(raw.attributes.front()==200 && raw.attributes.back()==225,"raw attribute plane");
+        Bytes odd{0,1,201,0};
+        auto padded=lomax::decodeMap(2,2,odd);
+        check(padded.blocks[0]==1 && padded.attributes[0]==201,"padded MAP");
+        bool badLayout=false;
+        try{lomax::decodeMap(396,80,Bytes(blocks*2));}catch(const std::runtime_error&){badLayout=true;}
+        check(badLayout,"missing attribute plane accepted");
         append(world,0x48454144,head); append(world,0x54544142,table);
         append(world,0x4d415020,layout); append(world,0x43454c4c,cells);
         auto map=lomax::firstTerrain(world);
