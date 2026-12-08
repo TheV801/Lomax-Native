@@ -10,7 +10,7 @@
 #include "motion.hpp"
 #include "gamepad.hpp"
 #include "layers.hpp"
-#include "scene.hpp"
+#include "encounter.hpp"
 #include "audio.hpp"
 #include "disc.hpp"
 
@@ -25,11 +25,19 @@ Gamepad pad;
 Audio audio;
 Layers layers;
 bool resetClock=false,confirming=false;
-bool helpVisible=false;
+bool helpVisible=false,paused=false;
 bool key(int k){return (GetAsyncKeyState(k)&0x8000)!=0;}
 lomax::Hero hero;
 lomax::Art art,spinArt,hench,gate,decoration;
-unsigned spinTicks=0;
+unsigned spinTicks=0,recovery=0;
+std::map<unsigned,lomax::Art> visuals;
+lomax::Art jumpingEnemy,missile,walkArt,duckArt;
+lomax::HelmetFlight shot;
+bool armored=true,ducking=false,walking=false;
+unsigned spare=0,selected=0,charges[2]={},hover=0;
+bool shotQueued=false,useQueued=false,selectQueued=false,reserveQueued=false;
+void clearInput(){shotQueued=useQueued=selectQueued=reserveQueued=false;}
+const wchar_t* abilityName(){return selected?L"Flotar":L"Puente";}
 lomax::Bytes medieval;
 unsigned stage=0,sceneTick=0;
 std::vector<lomax::Spawn> objects;
@@ -41,10 +49,86 @@ void loadStage(unsigned number){
     if(start==entries.end())throw std::runtime_error("Punto inicial ausente.");
     lomax::Hero player;player.spawnX=start->x;player.spawnY=start->y;player.reset(next);
     hero=player;terrain=std::move(next);objects=std::move(entries);stage=number;sceneTick=0;spinTicks=0;
-    layers.discard();
+    layers.discard();shot={};hover=recovery=0;walking=ducking=false;clearInput();
 }
-double enemyLift(){double t=double(sceneTick%85);return t<40?0:0.10*(t-40)*(85-t);}
-
+const lomax::Art* objectArt(const lomax::Spawn& o){
+    if(o.type==3)return lomax::lift(o,sceneTick)>0?&jumpingEnemy:&hench;
+    if(o.type==35||o.type==33)return &gate;
+    auto it=visuals.find(o.type);
+    return it==visuals.end()?nullptr:&it->second;
+}
+void damage(double from){
+    if(recovery)return;
+    audio.playEffect(5);
+    if(armored && !shot.active){
+        armored=false;hero.vx=hero.x<from?-3:3;hero.vy=-3;hero.grounded=false;hero.boost=0;
+    }else{hero.reset(terrain);armored=true;shot={};}
+    hover=spinTicks=0;recovery=65;
+}
+void simulate(int move,int vertical,bool jump,bool held,bool running){
+    using namespace lomax;
+    ++sceneTick;
+    if(recovery)--recovery;
+    if(selectQueued){if(charges[1-selected])selected=1-selected;audio.playEffect(9);}
+    if(reserveQueued && !armored && spare){--spare;armored=true;audio.playEffect(8);}
+    if(shotQueued && armored && !shot.active){shot.launch(hero);audio.playEffect(2);}
+    if(useQueued && charges[selected]){
+        --charges[selected];
+        if(selected)hover=70;
+        else objects.push_back({Bridge,int(hero.x)+(hero.left?-24:24),int(hero.y)-2});
+        audio.playEffect(11);
+    }
+    clearInput();
+    ducking=vertical>0 && hero.grounded && !move && !jump;
+    walking=move && !running && !ducking;
+    if(jump && !hero.grounded && !spinTicks){spinTicks=24;audio.playEffect(1);}
+    else if(jump && hero.grounded)audio.playEffect(0);
+    const double previousY=hero.y;
+    if(hover && !hero.grounded){hero.vy=std::min(hero.vy,.3);--hover;}
+    const bool fallingOut=hero.y>terrain.height+57;
+    hero.step(terrain,ducking?0:move,jump,held,running);
+    if(fallingOut && hero.grounded && hero.y<previousY-32){shot={};armored=true;hover=spinTicks=0;recovery=65;}
+    if(shot.step(hero))audio.playEffect(3);
+    if(shot.active && solid(terrain,int(shot.x),int(shot.y)))shot.returning=true;
+    bool advance=false;
+    const Bounds body=ducking?duckArt.bounds:(spinTicks?spinArt.bounds:
+        (hero.grounded?(move?(running?Bounds{-17,-35,16,-4}:walkArt.bounds):Bounds{}):Bounds{-11,-31,11,-4}));
+    for(auto& o:objects){
+        if(o.type==Freed||o.type==Broken){if(++o.timer>=30)o.type=Removed;continue;}
+        auto* a=objectArt(o);if(!a)continue;
+        double y=o.y-lift(o,sceneTick);
+        bool touch=body.hits(hero.x,hero.y,a->bounds,o.x,y);
+        bool hit=shot.active && missile.bounds.hits(shot.x,shot.y,a->bounds,o.x,y);
+        if(enemy(o.type)||o.type==Pot){
+            if(hit || (touch && spinTicks)){
+                if(hit)shot.returning=true;
+                if(o.type==Pot){o.type=Pickup;audio.playEffect(7);}
+                else{o.type=Freed;o.y=int(y);audio.playEffect(6);}
+                o.timer=0;
+            }else if(touch && enemy(o.type))damage(o.x);
+        }else if(o.type==Pickup && touch){
+            if(o.parameter==0){if(armored)++spare;else armored=true;}
+            else{unsigned kind=o.parameter==-5?1:0;++charges[kind];if(!charges[selected])selected=kind;}
+            o.type=Removed;audio.playEffect(8);
+        }else if(o.type==Checkpoint && touch){
+            int floor=int(y)-24;
+            if(std::isfinite(landing(terrain,o.x,floor,terrain.height))){
+                hero.spawnX=o.x;hero.spawnY=floor;o.type=ActiveCheckpoint;audio.playEffect(8);
+            }
+        }else if((o.type==Exit||o.type==Finish) && std::abs(hero.x-o.x)<22 && std::abs(hero.y-y)<55)advance=stage<10;
+        else if(hazard(o.type) && touch)damage(o.x);
+        else if(o.type==Spring && touch && hero.vy>=0){
+            hero.grounded=false;hero.vy=-11;hero.boost=0;audio.playEffect(10);
+        }else if(platform(o.type) && hero.vy>=0){
+            double top=y+a->bounds.top;
+            if(hero.x>=o.x+a->bounds.left && hero.x<=o.x+a->bounds.right && previousY<=top+1 && hero.y>=top){
+                hero.y=top;hero.grounded=true;hero.vy=0;
+            }
+        }
+    }
+    if(spinTicks && (--spinTicks==0 || hero.grounded))spinTicks=0;
+    if(advance)loadStage(stage+1);
+}
 
 bool freeCamera=false,jumpQueued=false;
 double cx=0,cy=320;
@@ -103,27 +187,37 @@ void draw(HWND window,HDC dc) {
     rt->SetTransform(D2D1::Matrix3x2F::Translation(float(-cx),float(-cy))*view);
     rt->DrawBitmap(layers.ground.Get(),nullptr,1,D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
     for(const auto& obj:objects){
-        if((obj.type!=3 && obj.type!=35)||obj.x<cx-100||obj.x>cx+viewWidth()+100)continue;
-        auto& atlas=obj.type==3?hench:gate;
-        int seq=obj.type==3 && sceneTick%85>=40?1:0;
-        const auto& poses=atlas.clips[seq];
-        double lift=obj.type==3?enemyLift():0;
-        rt->SetTransform(D2D1::Matrix3x2F::Translation(float(obj.x-cx),float(obj.y-lift-cy))*view);
-        for(const auto& p:poses[(sceneTick/7)%poses.size()])layers.sprite(p,atlas);
+        auto* atlas=objectArt(obj);
+        if(!atlas || obj.x<cx-160 || obj.x>cx+viewWidth()+160)continue;
+        const auto& poses=atlas->clips[0];
+        rt->SetTransform(D2D1::Matrix3x2F::Translation(float(obj.x-cx),float(obj.y-lomax::lift(obj,sceneTick)-cy))*view);
+        unsigned tick=obj.type==lomax::Freed?obj.timer:sceneTick+obj.x;
+        for(const auto& p:poses[(tick/6)%poses.size()])layers.sprite(p,*atlas);
     }
-    const auto& actor=spinTicks?spinArt:art;
-    const auto& clip=actor.clips[spinTicks?0:hero.pose];
+    if(shot.active){
+        rt->SetTransform(D2D1::Matrix3x2F::Translation(float(shot.x-cx),float(shot.y-cy))*view);
+        for(const auto& p:missile.clips[0][(sceneTick/2)%missile.clips[0].size()])layers.sprite(p,missile);
+    }
+    bool special=spinTicks||ducking||(walking && hero.grounded);
+    const auto& actor=spinTicks?spinArt:(ducking?duckArt:((walking && hero.grounded)?walkArt:art));
+    const auto& clip=actor.clips[special?0:hero.pose];
     size_t frame=hero.pose==2?std::min<size_t>(hero.ticks/4,clip.size()-1):(hero.ticks/(hero.pose?4:6))%clip.size();
     rt->SetTransform(D2D1::Matrix3x2F::Scale(hero.left?-1.f:1.f,1.f)*D2D1::Matrix3x2F::Translation(float(hero.x-cx),float(hero.y-cy))*view);
     if(spinTicks)frame=(24-spinTicks)/3%clip.size();
-    for(const auto& part:clip[frame])layers.sprite(part,actor);
+    if(!recovery || recovery%8<5)for(const auto& part:clip[frame])layers.sprite(part,actor);
     rt->PopAxisAlignedClip();
     if(rt->EndDraw()==D2DERR_RECREATE_TARGET){layers.discard();return;}
-    if(helpVisible){
+    SetBkMode(dc,OPAQUE);SetBkColor(dc,RGB(0,0,0));SetTextColor(dc,RGB(255,255,255));
+    std::wstring status=L"Mapa "+std::to_wstring(stage+1)+L"   Casco "+(armored?(shot.active?L"en vuelo":L"equipado"):L"perdido")+L"   Reserva "+std::to_wstring(spare)+L"   "+abilityName()+L" "+std::to_wstring(charges[selected]);
+    TextOutW(dc,left+4,top+2,status.c_str(),int(status.size()));
+    if(paused||helpVisible){
         RECT box{left+8,top+8,std::min(left+dw,left+570),std::min(top+dh,top+180)};
         FillRect(dc,&box,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
         InflateRect(&box,-6,-4);SetTextColor(dc,RGB(255,255,255));SetBkMode(dc,TRANSPARENT);
-        std::wstring guide=L"CONTROLES  |  Pausa\nCorrer: flechas o A/D | cruceta o stick izquierdo\nSaltar: Espacio, W o Arriba | Cruz (mantener para ganar altura)\nCamara libre: F2 | Create. Mover con flechas, WASD o mando.\nGiro: X | Cuadrado. Esc: confirmar salida.\nCerrar ayuda: F1 | Options\n"+pad.status();
+        std::wstring guide=helpVisible?
+            L"F1: cerrar ayuda\nMover: WASD o flechas | Cruceta. Correr: Shift | R1\nSaltar: K o Espacio | Cruz. Pulsar otra vez en el aire: giro.\nCasco: J | Circulo. Habilidad: L | Cuadrado. Reserva: I | Triangulo.\nElegir habilidad: Tab | Create. Pausa: Enter | Options.\nF2: camara libre. Esc: confirmar salida.":
+            L"PAUSA  |  Enter u Options para continuar";
+        guide+=L"\n"+pad.status();
         DrawTextW(dc,guide.c_str(),-1,&box,DT_LEFT|DT_WORDBREAK|DT_NOPREFIX);
     }
 }
@@ -139,14 +233,23 @@ LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         confirming=true;jumpQueued=false;audio.pause(true);
         int choice=MessageBoxW(w,L"¿Quieres salir del juego?",L"Lomax",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2);
         pad.pump();confirming=false;resetClock=true;
-        if(choice==IDYES)DestroyWindow(w);else audio.pause(helpVisible);
+        if(choice==IDYES)DestroyWindow(w);else audio.pause(helpVisible||paused);
         return 0;
     }
     if(msg==WM_KEYDOWN && !(lp&(1LL<<30))){
-        if(wp==VK_F1){helpVisible=!helpVisible;audio.pause(helpVisible);jumpQueued=false;}
-        if((wp==VK_SPACE || wp==VK_UP || wp=='W') && !freeCamera && !helpVisible)jumpQueued=true;
-        if(wp=='X' && !helpVisible && !freeCamera && !spinTicks){spinTicks=24;audio.playEffect(1);}
-        if(wp==VK_F2){freeCamera=!freeCamera;jumpQueued=false;}
+        if(wp==VK_F1 || wp==VK_RETURN){
+            if(wp==VK_F1)helpVisible=!helpVisible;else paused=!paused;
+            audio.pause(helpVisible||paused);jumpQueued=false;clearInput();resetClock=true;
+        }else if(!helpVisible && !paused){
+            if(wp==VK_F2){freeCamera=!freeCamera;clearInput();jumpQueued=false;}
+            if(!freeCamera){
+                if(wp==VK_SPACE || wp=='K')jumpQueued=true;
+                if(wp=='J')shotQueued=true;
+                if(wp=='L')useQueued=true;
+                if(wp==VK_TAB)selectQueued=true;
+                if(wp=='I')reserveQueued=true;
+            }
+        }
     }
     if(msg==WM_KILLFOCUS)jumpQueued=false;
     if(msg==WM_DESTROY){PostQuitMessage(0);return 0;}
@@ -174,7 +277,7 @@ int launch(HINSTANCE app) {
     medieval=readWorld(13742,1310488);
     auto colors=lomax::stageColors(medieval);
     hench=lomax::stageActor(medieval,3,"YATS",colors);
-    hench.clips[1]=lomax::stageActor(medieval,3,"PMUJ",colors).clips[0];
+    jumpingEnemy=lomax::stageActor(medieval,3,"PMUJ",colors);
     gate=lomax::stageActor(medieval,35,"TIXE",colors);
     decoration=lomax::stageActor(medieval,7,"ARAP",colors);
     trees=lomax::decodeLayer(medieval,11,&colors);
@@ -182,9 +285,17 @@ int launch(HINSTANCE app) {
 
     auto common=readWorld(13183,1003820);
     art=lomax::heroArt(common);spinArt=lomax::stageActor(common,0,"NIPS",lomax::stageColors(common));
+    auto commonColors=lomax::stageColors(common);
+    auto sourceArt=[&](unsigned id,const char* seq){return lomax::stageActor(common,id,seq,commonColors);};
+    missile=sourceArt(1,"SNIE");duckArt=sourceArt(0,"KCUD");walkArt=sourceArt(0,"KLAW");
+    visuals[lomax::Freed]=sourceArt(4,"POLP");visuals[lomax::Pot]=sourceArt(3,"YALC");
+    visuals[lomax::Pickup]=sourceArt(2,"MLEH");visuals[lomax::Bridge]=sourceArt(0,"2IUB");
+    for(auto entry:std::map<unsigned,std::string>{{17," DAP"},{34,"SNIE"},{49,"YATS"},{44,"HSIF"},{29," SIV"},{37,"HCUO"},{38,"HCUO"},{39,"HCUO"},{56,"HCUO"},{57,"HCUO"},{58,"HCUO"},{23,"NIAM"},{47,"NIAM"},{48,"NIAM"},{26,"EERT"},{27,"EERT"},{28,"EERT"}})
+        visuals[entry.first]=lomax::stageActor(medieval,entry.first,entry.second,colors);
+    visuals[lomax::ActiveCheckpoint]=lomax::stageActor(medieval,34,"IEWZ",colors);
     loadStage(0);
     auto sounds=readWorld(24,294984);
-    audio.start(cd.files[1],lomax::effect(sounds,"JUMPX"),lomax::effect(sounds,"SPIN02"));
+    audio.start(cd.files[1],sounds);
     WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=app;wc.lpszClassName=L"LomaxTerrain";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
     if(!RegisterClassW(&wc))throw std::runtime_error("Error al registrar la ventana.");
     if(mode==2) {
@@ -196,7 +307,7 @@ int launch(HINSTANCE app) {
     RECT r{0,0,widths[res],heights[res]};
     if(mode==0)AdjustWindowRect(&r,style,FALSE);
     else {r.right=GetSystemMetrics(SM_CXSCREEN);r.bottom=GetSystemMetrics(SM_CYSCREEN);}
-    HWND win=CreateWindowW(wc.lpszClassName,L"Lomax - terreno medieval | Flechas: correr | Espacio: saltar | F2: camara",style,mode?0:CW_USEDEFAULT,mode?0:CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,app,nullptr);
+    HWND win=CreateWindowW(wc.lpszClassName,L"Lomax - terreno medieval | F1: controles",style,mode?0:CW_USEDEFAULT,mode?0:CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,app,nullptr);
     if(!win)throw std::runtime_error("Error al crear la ventana.");
     ShowWindow(win,SW_SHOW);
     using Clock=std::chrono::steady_clock;
@@ -212,39 +323,28 @@ int launch(HINSTANCE app) {
         next+=std::chrono::nanoseconds(1000000000/fps);if(next<now)next=now;
         if(GetForegroundWindow()==win){
             pad.pump();
-            if(pad.help){helpVisible=!helpVisible;audio.pause(helpVisible);jumpQueued=false;}
-            if(!helpVisible && pad.camera){freeCamera=!freeCamera;jumpQueued=false;}
-            if(!helpVisible && !freeCamera && pad.attack && !spinTicks){spinTicks=24;audio.playEffect(1);}
-            if(!helpVisible && !freeCamera && pad.press)jumpQueued=true;
+            if(pad.pause){paused=!paused;audio.pause(paused||helpVisible);jumpQueued=false;clearInput();}
+            if(!helpVisible && !paused && !freeCamera){
+                jumpQueued|=pad.press;shotQueued|=pad.shoot;useQueued|=pad.action;
+                reserveQueued|=pad.reserve;selectQueued|=pad.select;
+            }
             int move=std::clamp(int(key(VK_RIGHT)||key('D'))-int(key(VK_LEFT)||key('A'))+pad.axis(),-1,1);
             int vertical=std::clamp(int(key(VK_DOWN)||key('S'))-int(key(VK_UP)||key('W'))+pad.axis(true),-1,1);
-            bool held=key(VK_SPACE)||key(VK_UP)||key('W')||pad.button(SDL_CONTROLLER_BUTTON_A);
-            if(helpVisible){accumulator=0;InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);continue;}
+            bool held=key(VK_SPACE)||key('K')||pad.button(SDL_CONTROLLER_BUTTON_A);
+            if(helpVisible||paused){accumulator=0;InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);continue;}
             if(!freeCamera){
                 accumulator+=dt;
                 while(accumulator>=1./50){
-                    if(jumpQueued && hero.grounded)audio.playEffect(0);
-                    hero.step(terrain,move,jumpQueued,held);
-                    ++sceneTick;
-                    bool advance=false;
-                    for(auto& obj:objects){
-                        if(obj.type==35 && std::abs(hero.x-obj.x)<18 && std::abs(hero.y-obj.y)<48)advance=stage<2;
-                        if(obj.type==3 && std::abs(hero.x-obj.x)<14 && std::abs(hero.y-(obj.y-enemyLift()))<25){
-                            if(spinTicks)obj.type=0xffff;
-                            else {hero.reset(terrain);break;}
-                        }
-                    }
-                    if(spinTicks)--spinTicks;
-                    if(advance)loadStage(stage+1);
+                    simulate(move,vertical,jumpQueued,held,key(VK_SHIFT)||pad.button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER));
                     jumpQueued=false;accumulator-=1./50;
                 }
-                cx=std::clamp(hero.x-viewWidth()/2,0.,double(terrain.width-viewWidth()));
-                cy=std::clamp(hero.y-168,0.,double(terrain.height-240));
+                cx=std::clamp(hero.x-viewWidth()/2,0.,double(std::max(0,terrain.width-viewWidth())));
+                cy=std::clamp(hero.y-168,0.,double(std::max(0,terrain.height-240)));
             }else{
-                cx=std::clamp(cx+200*dt*move,0.,double(terrain.width-viewWidth()));
-                cy=std::clamp(cy+200*dt*vertical,0.,double(terrain.height-240));
+                cx=std::clamp(cx+200*dt*move,0.,double(std::max(0,terrain.width-viewWidth())));
+                cy=std::clamp(cy+200*dt*vertical,0.,double(std::max(0,terrain.height-240)));
             }
-        }else {pad.pump();accumulator=0;jumpQueued=false;}
+        }else {pad.pump();accumulator=0;jumpQueued=false;clearInput();}
         if(!IsIconic(win)){InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);}
     }
 }

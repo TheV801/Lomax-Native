@@ -1,9 +1,20 @@
-#include "motion.hpp"
+#include "encounter.hpp"
 #include <iostream>
 #include <stdexcept>
 using namespace lomax;
 void check(bool valid,const char* name){if(!valid)throw std::runtime_error(name);}
 int main(){
+    Hero owner;owner.x=80;owner.y=100;
+    HelmetFlight shot;shot.launch(owner);
+    for(int i=0;i<17;++i)check(!shot.step(owner),"early return");
+    check(shot.x>owner.x && !shot.returning,"outbound");
+    owner.x-=20;
+    for(int i=0;i<50 && shot.active;++i)shot.step(owner);
+    check(!shot.active,"helmet returns to moving owner");
+    Bounds enemyBox{-9,-24,9,-3},heroBox;
+    check(heroBox.hits(80,100,enemyBox,98,100),"edge contact");
+    check(!heroBox.hits(80,100,enemyBox,99,100),"horizontal separation");
+    check(!heroBox.hits(80,100,enemyBox,80,40),"vertical separation");
     Map map{640,256,{},Bytes(40*16),{}};
     for(int i=0;i<40;++i)map.surfaces[11*40+i]=0xc0;
     for(int x=0;x<16;++x){

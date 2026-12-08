@@ -1,22 +1,26 @@
-# Lomax Native · demo de movimiento en el mapa medieval
+# Lomax Native para Windows x64
 
-Versión de desarrollo para Windows x64. Carga los tres primeros mapas de MEDIEVAL.WLD, los puntos iniciales y las dos primeras salidas del disco. El salto, la carrera, el giro y los Henchlemmings permiten probar interacciones con el terreno. El contacto con un enemigo durante el giro lo retira de la escena. Los patrones y daños siguen siendo aproximados.
+Vista previa jugable de la edición europea de PlayStation. El motor abre desde el disco del jugador once mapas de MEDIEVAL.WLD y reconoce los marcadores Exit y Finish en los diez primeros. Se comprobó la carga de cada mapa y su punto inicial. La campaña sigue en desarrollo. Algunas secciones dependen de mecanismos pendientes y el encuentro final del mundo medieval todavía carece de lógica de jefe.
 
-La campaña está incompleta. Quedan por implementar otros tipos de enemigo y sus acciones, plataformas móviles, objetos, habilidades, jefes, menús, progresión después del tercer mapa, ambientación y efectos de los demás niveles. No se ha verificado una partida de principio a fin.
+Los Henchlemmings saltan con fases individuales. El giro y el casco convierten al enemigo en una animación de lemming liberado. El casco regresa a Lomax después del lanzamiento. Un golpe con el casco puesto lo hace perder, y un golpe sin protección devuelve a Lomax al punto de control. Se leen del disco las áreas de contacto de los actores, los gráficos y los efectos de sonido. El comportamiento de los enemigos, las recompensas de vasijas, los puentes, la flotación y los tiempos del combate son provisionales. El ladrón y los peces usan contactos básicos. Faltan sus patrones particulares, otros enemigos, mecanismos, música por zona, guardado y el resto de los mundos.
 
 ## Controles
 
-| Acción | Teclado | DualSense |
-| --- | --- | --- |
-| Correr | ← / → o A / D | Cruceta o stick izquierdo |
-| Saltar (mantener para ganar altura) | Espacio, W o ↑ | Cruz |
-| Alternar cámara libre | F2 | Create |
-| Mover la cámara libre | Flechas o WASD | Cruceta o stick izquierdo |
-| Ataque de giro | X | Cuadrado |
-| Abrir o cerrar la ayuda y pausar | F1 | Options |
-| Solicitar salida | Esc | Usar Esc |
+| Función | PlayStation | DualSense | Teclado |
+| --- | --- | --- | --- |
+| Moverse / agacharse | Cruceta | Cruceta o stick izquierdo | WASD o flechas |
+| Correr | R1 | R1 | Shift |
+| Saltar y girar con una segunda pulsación en el aire | Cruz | Cruz | K o Espacio |
+| Lanzar el casco | Círculo | Círculo | J |
+| Usar habilidad | Cuadrado | Cuadrado | L |
+| Equipar un casco de reserva | Triángulo | Triángulo | I |
+| Seleccionar habilidad disponible | Select | Create | Tab |
+| Pausar o continuar | Start | Options | Enter |
+| Ayuda / cámara de inspección / confirmar salida | | | F1 / F2 / Esc |
 
-El lanzador muestra el nombre del mando y las entradas que recibe. La ayuda dentro del juego también muestra su estado. La lectura del mando usa SDL 2.32.10, incluida en el ejecutable. La prueba automatizada de física se ejecuta en Windows. La prueba con un DualSense físico por USB y Bluetooth sigue pendiente.
+El teclado permite mover con la izquierda y saltar, lanzar y usar la habilidad con la mano derecha. El lanzador muestra la entrada del mando conectado. La verificación física de DualSense por USB y Bluetooth sigue pendiente. L1, L2 y R2 quedan sin asignar en el juego normal.
+
+Referencias de los controles: [ficha PAL SLES-00451](https://psxdatacenter.com/games/SLES-00451.html) y [descripción de los controles de PlayStation](https://lofi.mariteaux.somnolescent.net/writing/recommendations/games/psx/the-adventures-of-lomax/).
 
 ## Comparación con el ejecutable PAL
 

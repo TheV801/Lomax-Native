@@ -50,10 +50,10 @@ struct Hero{
         grounded=true;
     }
     // Velocities are in source pixels per simulation update.
-    void step(const Map& m,int dir,bool pressed,bool held=false){
+    void step(const Map& m,int dir,bool pressed,bool held=false,bool running=true){
         constexpr int half=6,height=31;
         if(dir)left=dir<0;
-        double target=dir*(grounded?4.:3.);
+        double target=dir*(running?(grounded?4.:3.):2.);
         double change=dir?.125:(grounded?.125:.0625);
         vx+=std::clamp(target-vx,-change,change);
         double nextX=std::clamp(x+vx,double(half),double(m.width-half-1));

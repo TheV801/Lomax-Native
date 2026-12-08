@@ -2,7 +2,7 @@
 #include "sprites.hpp"
 #include "motion.hpp"
 namespace lomax {
-struct Spawn{unsigned type;int x,y;};
+struct Spawn{unsigned type;int x,y;int parameter=0;unsigned timer=0;};
 inline std::vector<Spawn> placements(const Bytes& world,unsigned layer){
     for(size_t i=0;i+8<=world.size();){
         unsigned n=be32(&world[i+4]),tag=be32(&world[i]);i+=8;
@@ -12,7 +12,7 @@ inline std::vector<Spawn> placements(const Bytes& world,unsigned layer){
             for(size_t pos=i;pos+10<=i+n;){
                 auto len=le16(&world[pos]);
                 if(len<10||len>i+n-pos)throw std::runtime_error("Objeto de mapa incompleto.");
-                result.push_back({le16(&world[pos+2]),int(le16(&world[pos+4])),int(le16(&world[pos+6]))});
+                result.push_back({le16(&world[pos+2]),int(le16(&world[pos+4])),int(le16(&world[pos+6])),len>=12?int(std::int16_t(le16(&world[pos+10]))):0});
                 pos+=len;
             }
             return result;
@@ -44,6 +44,9 @@ inline Art stageActor(const Bytes& world,unsigned actor,const std::string& seque
             unsigned len=le16(&script[pos+4]);pos+=8;
             if(len>script.size()-pos)throw std::runtime_error("Longitud de secuencia incorrecta.");
             if(id==actor && name==sequence){
+                if(len<20)throw std::runtime_error("Secuencia sin cabecera.");
+                auto edge=[&](size_t offset){return int(std::int16_t(le16(&script[pos+offset])));};
+                out.bounds={edge(4),edge(6),edge(8),edge(10)};
                 Pose pose;
                 for(size_t r=pos+20;r+8<=pos+len;r+=8){
                     unsigned frame=script[r+1];

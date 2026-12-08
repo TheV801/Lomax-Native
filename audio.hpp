@@ -6,7 +6,7 @@
 struct Audio {
     SDL_AudioDeviceID device=0;
     std::vector<short> music;
-    lomax::Sample samples[2];
+    lomax::Sample samples[12];
     unsigned active=0;
     size_t cursor=0;
     std::uint64_t effectTime=0;
@@ -26,11 +26,13 @@ struct Audio {
             }
         }
     }
-    void start(const std::filesystem::path& path,lomax::Sample jump,lomax::Sample spin){
+    void start(const std::filesystem::path& path,const lomax::Bytes& bank){
         std::ifstream in(path,std::ios::binary|std::ios::ate);in.exceptions(std::ios::badbit|std::ios::failbit);
         auto size=static_cast<std::streamoff>(in.tellg())-2352*150;
         if(size<=0 || size%4)throw std::runtime_error("Pista musical invalida.");
-        music.resize(static_cast<size_t>(size/2));in.seekg(2352*150);in.read(reinterpret_cast<char*>(music.data()),size);samples[0]=std::move(jump);samples[1]=std::move(spin);
+        music.resize(static_cast<size_t>(size/2));in.seekg(2352*150);in.read(reinterpret_cast<char*>(music.data()),size); 
+        const char* names[]={"JUMPX","SPIN02","THROW1","HELMRETN","HELMHIT1","OUCH","YIPPEE","POTBREAK","PICKUP4","ICONSLCT","BOUNCE1","WOODBNC1"};
+        for(unsigned i=0;i<12;++i)samples[i]=lomax::effect(bank,names[i]);
         if(SDL_InitSubSystem(SDL_INIT_AUDIO)!=0)return;
         SDL_AudioSpec spec{};spec.freq=44100;spec.format=AUDIO_S16LSB;spec.channels=2;spec.samples=1024;spec.callback=mix;spec.userdata=this;
         device=SDL_OpenAudioDevice(nullptr,0,&spec,nullptr,0);

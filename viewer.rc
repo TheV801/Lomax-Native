@@ -1,5 +1,5 @@
 #include <windows.h>
-1 DIALOGEX 0,0,267,203
+1 DIALOGEX 0,0,267,228
 STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Lomax - movimiento experimental PAL"
 FONT 9,"Segoe UI"
@@ -12,11 +12,12 @@ BEGIN
  COMBOBOX 103,99,52,123,140,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
  LTEXT "Campo de vision",-1,10,76,84,10
  COMBOBOX 104,99,73,123,100,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
- LTEXT "Correr: Izq/Der o A/D | cruceta o stick izquierdo",-1,10,95,248,10
- LTEXT "Saltar: Espacio, W o Arriba | Cruz (mantener: mas alto)",-1,10,107,248,10
- LTEXT "Camara libre: F2 | Create. Mover: flechas/WASD o mando",-1,10,119,248,10
- LTEXT "Giro: X | Cuadrado. Ayuda: F1 | Options. Esc: salir.",-1,10,131,248,10
- GROUPBOX "Prueba del mando", -1,8,147,250,29
- LTEXT "Esperando...",105,15,158,235,12
- DEFPUSHBUTTON "Carpeta del disco...",IDOK,168,182,89,15
+ LTEXT "Mover: A/D o flechas | cruceta. Correr: Shift | R1",-1,10,95,248,10
+ LTEXT "Salto: K o Espacio | Cruz. Repetir en el aire: giro.",-1,10,107,248,10
+ LTEXT "Lanzar casco: J | Circulo. Habilidad: L | Cuadrado.",-1,10,119,248,10
+ LTEXT "Reserva: I | Triangulo. Elegir habilidad: Tab | Create.",-1,10,131,248,10
+ LTEXT "Pausa: Enter | Options. Ayuda: F1. Esc: confirmar salida.",-1,10,143,248,10
+ GROUPBOX "Prueba del mando", -1,8,159,250,29
+ LTEXT "Esperando...",105,15,171,235,12
+ DEFPUSHBUTTON "Carpeta del disco...",IDOK,168,198,89,15
 END
